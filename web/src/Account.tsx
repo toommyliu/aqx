@@ -18,7 +18,7 @@ import { createFormatForDisplay, useAppHotkeys } from "@tanstack/solid-hotkeys";
 import { createCountdown } from "./timing";
 import { farmProgress } from "./farming";
 import { pauseOrResume, recordOrStop, recordable, tone } from "./App";
-import { logOut, openPicker, openQueuePicker, openQueuedOptions, openServers, openScriptOptions } from "./Dialogs";
+import { openPicker, openQueuePicker, openQueuedOptions, openServers, openScriptOptions } from "./Dialogs";
 import {
   VIEWS,
   type View,
@@ -417,7 +417,7 @@ function Actions(props: { account: Account; index: number }) {
           icon={isOffline(a()) ? "login" : "logout"}
           label={isOffline(a()) ? "Log in" : "Log out"}
           keys={isOffline(a()) ? "account.login" : "account.logout"}
-          onClick={() => (isOffline(a()) ? act("login", "logging in", on()) : logOut(on()))}
+          onClick={() => (isOffline(a()) ? act("login", "logging in", on()) : act("logout", "logging out", on()))}
         />
         <Show when={isOffline(a())}>
           <LoginMenu on={on()} />

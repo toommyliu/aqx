@@ -9,7 +9,7 @@ import {
 import { For, type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Toaster, useSonner } from "solid-sonner";
 import { AccountPanel, LoginMenu, RunMenu } from "./Account";
-import { Dialogs, logOut, openPicker, openServers, openScriptOptions, SkuaLibraryToast } from "./Dialogs";
+import { Dialogs, openPicker, openServers, openScriptOptions, SkuaLibraryToast } from "./Dialogs";
 import { inBrowserTab } from "./hotkeys";
 import {
   accounts,
@@ -44,7 +44,7 @@ import {
   toggleMark,
 } from "./store";
 import { Icon, type IconName, ServerName, Since, Tooltips, anchor, arrows, canHover, clock, number } from "./ui";
-import { type Account, isOffline, isOnline, isRunning, isWorking, reason, stateLabel } from "./wire";
+import { type Account, isOffline, isOnline, isRunning, reason, stateLabel } from "./wire";
 
 export function pauseOrResume(on: number[]) {
   const paused = on.length > 0 && on.every((i) => accounts[i]?.state === "Paused");
@@ -91,7 +91,7 @@ function Shortcuts(props: { onOpen: (i: number | null) => void }) {
   bind("account.pause", () => pauseOrResume(here()));
   bind("account.options", () => void openScriptOptions(here()));
   bind("account.server", () => openServers(here()));
-  bind("account.logout", () => logOut(here()));
+  bind("account.logout", () => act("logout", "logging out", here()));
   bind("account.record", () => recordOrStop(here()));
   createHotkeys(
     () => JUMPS.slice(0, accounts.length).map((hotkey, i) => ({ hotkey, callback: () => select(i) })),
@@ -939,11 +939,6 @@ type Bulk = {
 
 function Selection() {
   const count = (n: number) => `${n} account${n === 1 ? "" : "s"}`;
-  const confirm = (title: string, body: string, label: string, run: () => void) =>
-    setDialog({ kind: "confirm", title, body, label, danger: true, run });
-  const interrupts = (on: number[]) => on.length > 1 && on.some((i) => accounts[i] !== undefined && isWorking(accounts[i]));
-  const ask = (verb: string, body: string, run: (on: number[]) => void) => (on: number[]) =>
-    interrupts(on) ? confirm(`${verb} ${count(on.length)}?`, body, verb, () => run(on)) : run(on);
   const paused = (on: number[]) => on.length > 0 && on.every((i) => accounts[i]?.state === "Paused");
   const skua = (a: Account) => a.script?.endsWith(".cs") ?? false;
   const pausable = (a: Account) => isRunning(a) && !skua(a);
@@ -969,18 +964,14 @@ function Selection() {
       label: () => "Stop",
       fits: isRunning,
       none: "None of them are running a script",
-      run: ask("Stop", "Their scripts stop and they leave combat. They stay logged in.", (on) =>
-        act("stop", "stopping", on),
-      ),
+      run: (on) => act("stop", "stopping", on),
     },
     {
       icon: () => "restart",
       label: () => "Restart",
       fits: (a) => a.script !== null,
       none: "None of them have run a script yet",
-      run: ask("Restart", "Their scripts stop and start again from the top.", (on) =>
-        act("restart", "restarting", on),
-      ),
+      run: (on) => act("restart", "restarting", on),
     },
     {
       icon: () => (paused(fitting(pausable)) ? "play" : "pause"),
@@ -1002,7 +993,7 @@ function Selection() {
       fits: (a) => !isOffline(a),
       none: "None of them are online",
       danger: true,
-      run: logOut,
+      run: (on) => act("logout", "logging out", on),
     },
   ];
   function fitting(fits: (a: Account) => boolean) {
