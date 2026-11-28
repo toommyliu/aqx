@@ -17,6 +17,7 @@ const CLIENT_VERSION: &str =
     "Log in with exactly this client version instead of the server's minimum.";
 const AUTO_START: &str =
     "Log the account in when a session starts without naming accounts. Defaults to true.";
+const AUTO_RUN: &str = "Start the account's script each time it logs in. Defaults to true.";
 const AUTO_RELOGIN: &str =
     "Log back in after a lost connection or a kick, then start the script again. Defaults to true.";
 const RELOGIN_DELAY: &str = "How long to wait before the first try to log back in, like \"5s\". The wait doubles after each failed try, up to 5 minutes, and is never shorter than a kick's lockout. At least 4s. Defaults to 5s.";
@@ -102,6 +103,8 @@ pub struct Settings {
     pub client_version: Option<String>,
     #[schemars(description = AUTO_START)]
     pub auto_start: Option<bool>,
+    #[schemars(description = AUTO_RUN)]
+    pub auto_run: Option<bool>,
     #[schemars(description = AUTO_RELOGIN)]
     pub auto_relogin: Option<bool>,
     #[serde(default, deserialize_with = "duration")]
@@ -191,6 +194,7 @@ impl Settings {
                 .client_version
                 .or_else(|| defaults.client_version.clone()),
             auto_start: self.auto_start.or(defaults.auto_start),
+            auto_run: self.auto_run.or(defaults.auto_run),
             auto_relogin: self.auto_relogin.or(defaults.auto_relogin),
             relogin_delay: self.relogin_delay.or(defaults.relogin_delay),
             relogin_attempts: self.relogin_attempts.or(defaults.relogin_attempts),
@@ -240,6 +244,8 @@ pub struct AccountConfig {
     server: Option<String>,
     #[schemars(description = AUTO_START)]
     auto_start: Option<bool>,
+    #[schemars(description = AUTO_RUN)]
+    auto_run: Option<bool>,
     #[schemars(description = AUTO_RELOGIN)]
     auto_relogin: Option<bool>,
     #[serde(default, deserialize_with = "duration")]
@@ -306,6 +312,7 @@ pub struct Account {
     pub server: String,
     pub client_version: Option<String>,
     pub auto_start: bool,
+    pub auto_run: bool,
     pub room: Option<u32>,
     pub stall_after: Duration,
     pub on_stall: OnStall,
@@ -493,6 +500,7 @@ impl AccountConfig {
             server: self.server.clone(),
             client_version: None,
             auto_start: self.auto_start,
+            auto_run: self.auto_run,
             auto_relogin: self.auto_relogin,
             relogin_delay: self.relogin_delay,
             relogin_attempts: self.relogin_attempts,
@@ -550,6 +558,7 @@ impl AccountConfig {
             server,
             client_version: settings.client_version,
             auto_start: settings.auto_start.unwrap_or(true),
+            auto_run: settings.auto_run.unwrap_or(true),
             room: settings.room,
             stall_after: settings.stall_after.unwrap_or(STALL_AFTER_DEFAULT),
             on_stall: settings.on_stall.unwrap_or_default(),
@@ -703,6 +712,7 @@ impl Account {
             server: "Twilly".into(),
             client_version: None,
             auto_start: false,
+            auto_run: true,
             room: None,
             stall_after: STALL_AFTER_DEFAULT,
             on_stall: OnStall::Warn,
@@ -730,6 +740,7 @@ mod tests {
         room = 1234
         stall_after = "90s"
         on_stall = "relogin"
+        auto_run = false
 
         [[account]]
         user = "player1"
@@ -757,6 +768,7 @@ mod tests {
         relogin_attempts = 2
         restart_on_error = false
         resume = false
+        auto_run = true
     "#;
 
     fn accounts(text: &str) -> Result<Vec<Account>, String> {
@@ -808,7 +820,7 @@ mod tests {
                 attempts: None
             })
         );
-        assert!(first.restart_on_error && first.resume);
+        assert!(first.restart_on_error && first.resume && !first.auto_run);
         let script = first.script.unwrap();
         assert_eq!(script.path, PathBuf::from("/srv/aqx/scripts/farm.ts"));
         let mut args = script.args;
@@ -859,7 +871,7 @@ mod tests {
             })
         );
         assert!(
-            !healer.restart_on_error && !healer.resume,
+            !healer.restart_on_error && !healer.resume && healer.auto_run,
             "an account overrides a default"
         );
     }

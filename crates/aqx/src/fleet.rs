@@ -479,6 +479,7 @@ pub struct Account {
     pub user: String,
     pub server: String,
     script: Option<Script>,
+    auto_run: bool,
     schedules: Vec<Schedule>,
     restart_on_error: bool,
     resume: bool,
@@ -505,6 +506,10 @@ impl Account {
 
     pub fn script(&self) -> Option<&Script> {
         self.script.as_ref()
+    }
+
+    fn login_script(&self) -> Option<Script> {
+        self.script.clone().filter(|_| self.auto_run)
     }
 
     fn send(&self, command: Command) {
@@ -557,7 +562,7 @@ impl Account {
             Run::Starting { .. } | Run::Running { .. } | Run::Restarting { .. }
         );
         let script =
-            if running { board.last.clone() } else { None }.or_else(|| self.script.clone());
+            if running { board.last.clone() } else { None }.or_else(|| self.login_script());
         let scheduled = running && board.scheduled == Some(board.runs);
         board.runs += 1;
         board.scheduled = scheduled.then_some(board.runs);
@@ -576,7 +581,7 @@ impl Account {
     }
 
     pub fn login(&self) -> Result<(), &'static str> {
-        self.log_in(self.script.clone())
+        self.log_in(self.login_script())
     }
 
     pub fn login_only(&self) -> Result<(), &'static str> {
@@ -1241,6 +1246,7 @@ impl Fleet {
             user: config.user.clone(),
             server: config.server,
             script: config.script,
+            auto_run: config.auto_run,
             schedules: config.schedules,
             restart_on_error: config.restart_on_error,
             resume: config.resume,
@@ -1914,6 +1920,7 @@ impl Account {
             user: name.into(),
             server: "Test".into(),
             script,
+            auto_run: true,
             schedules: Vec::new(),
             restart_on_error: false,
             resume: false,
@@ -2719,6 +2726,27 @@ mod tests {
         );
         assert_eq!(take(&linked, &inbox), None, "the configured script doesn't");
         assert_eq!(linked.account.stop(), Err("no script is running"));
+    }
+
+    #[test]
+    fn auto_run_off_logs_in_without_the_configured_script() {
+        let (account, inbox) = Account::queueing("player1", Some(farm()));
+        let account = Account {
+            auto_run: false,
+            ..account
+        };
+        assert_eq!(account.login(), Ok(()));
+        account.relogin();
+        let linked = linked(account);
+        assert_eq!(take(&linked, &inbox), Some(PathBuf::from("login")));
+        assert_eq!(take(&linked, &inbox), Some(PathBuf::from("logout")));
+        assert_eq!(take(&linked, &inbox), Some(PathBuf::from("login")));
+        assert!(
+            inbox.try_recv().is_err(),
+            "neither a login nor a relogin of an idle account queues the configured script"
+        );
+        assert_eq!(linked.account.restart(), Ok(()), "restart still runs it");
+        assert_eq!(take(&linked, &inbox), Some(farm().path));
     }
 
     #[test]

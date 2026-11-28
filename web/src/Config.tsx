@@ -28,6 +28,7 @@ const IDENTITY = new Set(ACCOUNT_KEYS);
 const ORDER = [
   "server",
   "auto_start",
+  "auto_run",
   "auto_relogin",
   "relogin_delay",
   "relogin_attempts",
@@ -42,6 +43,7 @@ const ORDER = [
 const LABELS: Record<string, string> = {
   server: "Server",
   auto_start: "Log in at session start",
+  auto_run: "Run the script on login",
   auto_relogin: "Relogin after a drop or kick",
   relogin_delay: "First relogin wait",
   relogin_attempts: "Relogin tries",
