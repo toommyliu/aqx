@@ -36,8 +36,7 @@ export type Dialog =
   | { kind: "config"; start: ConfigStart }
   | { kind: "keys" }
   | { kind: "end" }
-  | { kind: "restart" }
-  | { kind: "confirm"; title: string; body: string; label: string; danger: boolean; run: () => void };
+  | { kind: "restart" };
 
 
 const KEPT_PER_CHANNEL = 1000;

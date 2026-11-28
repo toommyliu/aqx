@@ -7,7 +7,6 @@ const Config = lazy(() => import("./Config").then((m) => ({ default: m.Config })
 const Keys = lazy(() => import("./Keys").then((m) => ({ default: m.Keys })));
 import {
   accounts,
-  act,
   acting,
   dialog,
   fail,
@@ -51,19 +50,6 @@ export function openQueuePicker(on: number[]) {
 
 export function openQueuedOptions(account: number, id: number) {
   setDialog({ kind: "queued", account, id });
-}
-
-export function logOut(on: number[]) {
-  if (on.length === 0) return;
-  const one = on.length === 1;
-  setDialog({
-    kind: "confirm",
-    title: one ? `Log out ${nameOf(on[0] ?? 0)}?` : `Log out ${on.length} accounts?`,
-    body: one ? "Its script stops and it logs out." : "Their scripts stop and they log out.",
-    label: "Log out",
-    danger: true,
-    run: () => void act("logout", "logging out", on),
-  });
 }
 
 export async function openScriptOptions(on: number[]) {
@@ -126,30 +112,16 @@ async function runNow(script: string, extra: [string, string][], queue: boolean)
       setDialog({ kind: "run", script, extra, queue });
       return;
     }
-    const start = async () => {
-      const outcome = await api.run({
-        script,
-        extra,
-        runs: targetsOf(on).map((t) => ({ ...t, args: [] })),
-        shared: true,
-        queue,
-        temporary: false,
-      });
-      if (Array.isArray(outcome)) report(outcome, `${queue ? "queued" : "running"} ${shownName(script)}`);
-    };
-    const effect = runEffect(on);
-    if (!queue && effect.danger) {
-      setDialog({
-        kind: "confirm",
-        title: `Run ${shownName(script)} on ${on.length === 1 ? nameOf(on[0] ?? 0) : `${on.length} accounts`}?`,
-        ...effect,
-        label: "Run",
-        run: () => void start().catch((e) => fail(message(e))),
-      });
-      return;
-    }
     close();
-    await start();
+    const outcome = await api.run({
+      script,
+      extra,
+      runs: targetsOf(on).map((t) => ({ ...t, args: [] })),
+      shared: true,
+      queue,
+      temporary: false,
+    });
+    if (Array.isArray(outcome)) report(outcome, `${queue ? "queued" : "running"} ${shownName(script)}`);
   } catch (e) {
     fail(message(e));
   } finally {
@@ -208,9 +180,6 @@ export function Dialogs() {
       </Match>
       <Match when={dialog()?.kind === "restart"}>
         <Restart />
-      </Match>
-      <Match when={(() => { const d = dialog(); return d?.kind === "confirm" ? d : undefined; })()}>
-        {(d) => <Confirm {...d()} />}
       </Match>
     </Switch>
   );
@@ -1446,37 +1415,6 @@ function Restart() {
       }
     >
       <p>Every online account logs out, then logs back in and starts its script again. Changes saved to aqx.toml apply.</p>
-    </Modal>
-  );
-}
-
-function Confirm(props: { title: string; body: string; label: string; danger: boolean; run: () => void }) {
-  let cancel!: HTMLButtonElement;
-  onMount(() => requestAnimationFrame(() => cancel.focus()));
-  return (
-    <Modal
-      title={props.title}
-      onClose={close}
-      footer={
-        <>
-          <button type="button" ref={cancel} onClick={close}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="primary"
-            classList={{ danger: props.danger }}
-            onClick={() => {
-              close();
-              props.run();
-            }}
-          >
-            {props.label}
-          </button>
-        </>
-      }
-    >
-      <p>{props.body}</p>
     </Modal>
   );
 }
