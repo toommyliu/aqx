@@ -38,9 +38,10 @@ aqx looks for `./aqx.toml`, then `~/aqx/aqx.toml`. Set `AQX_HOME` to replace `~/
 | `name` | What aqx calls the account. Defaults to `user`. |
 | `server` | Server to join, as `aqx servers` lists it. Required here or in `[defaults]`. |
 | `client_version` | Log in with exactly this client version instead of the server's minimum. |
-| `script` | Script to run each time the account logs in, relative to `aqx.toml`. |
+| `script` | Script to run each time the account logs in, relative to `aqx.toml`. See `auto_run`. |
 | `args` | Arguments for that script. Values are strings, numbers or booleans. |
 | `auto_start` | Log the account in when a session starts without naming accounts. Defaults to `true`. |
+| `auto_run` | Start `script` each time the account logs in. With it off, a login leaves the account idle until you run a script. Defaults to `true`. |
 | `room` | Room number to join. Scripts read it as `settings.room`. |
 | `auto_relogin` | Log back in to `server` after a failed login, a lost connection or a kick, then start the script again. A wrong password isn't retried. Defaults to `true`. |
 | `relogin_delay` | The wait before the first try, like `"5s"`. It doubles after each failed try, up to 5 minutes, and is never shorter than a kick's lockout. A connection that lasts 5 minutes starts the wait over. At least `"4s"`. Defaults to `"5s"`. |
