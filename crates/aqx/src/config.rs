@@ -23,6 +23,7 @@ const AUTO_RELOGIN: &str =
 const RELOGIN_DELAY: &str = "How long to wait before the first try to log back in, like \"5s\". The wait doubles after each failed try, up to 5 minutes, and is never shorter than a kick's lockout. At least 4s. Defaults to 5s.";
 const RELOGIN_ATTEMPTS: &str =
     "How many failed tries in a row before the account goes offline. No limit unless set.";
+const RELOGIN_EVERY: &str = "Log out and back in each time the account has been online this long, like \"4h\". A running script starts again after. At least 5m. Off unless set.";
 const RESTART_ON_ERROR: &str = "Run the script again when it throws, after 10 seconds, doubling up to 5 minutes. Defaults to false.";
 const RESUME: &str = "After aqx down, ctrl+c or a crash, the next session brings back the script and queue the account had, in place of auto_start and script. Defaults to false.";
 const ROOM: &str = "Room number to join; scripts read it as settings.room.";
@@ -35,6 +36,7 @@ const GEAR: &str = "Gear sets by name. An account's set replaces the pieces it n
 const STALL_AFTER_DEFAULT: Duration = Duration::from_secs(300);
 pub const RELOGIN_DELAY_DEFAULT: Duration = Duration::from_secs(5);
 pub const RELOGIN_DELAY_MIN: Duration = Duration::from_secs(4);
+const RELOGIN_EVERY_MIN: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize, JsonSchema, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -112,6 +114,9 @@ pub struct Settings {
     pub relogin_delay: Option<Duration>,
     #[schemars(description = RELOGIN_ATTEMPTS)]
     pub relogin_attempts: Option<u32>,
+    #[serde(default, deserialize_with = "duration")]
+    #[schemars(description = RELOGIN_EVERY, schema_with = "duration_schema")]
+    pub relogin_every: Option<Duration>,
     #[schemars(description = RESTART_ON_ERROR)]
     pub restart_on_error: Option<bool>,
     #[schemars(description = RESUME)]
@@ -198,6 +203,7 @@ impl Settings {
             auto_relogin: self.auto_relogin.or(defaults.auto_relogin),
             relogin_delay: self.relogin_delay.or(defaults.relogin_delay),
             relogin_attempts: self.relogin_attempts.or(defaults.relogin_attempts),
+            relogin_every: self.relogin_every.or(defaults.relogin_every),
             restart_on_error: self.restart_on_error.or(defaults.restart_on_error),
             resume: self.resume.or(defaults.resume),
             room: self.room.or(defaults.room),
@@ -253,6 +259,9 @@ pub struct AccountConfig {
     relogin_delay: Option<Duration>,
     #[schemars(description = RELOGIN_ATTEMPTS)]
     relogin_attempts: Option<u32>,
+    #[serde(default, deserialize_with = "duration")]
+    #[schemars(description = RELOGIN_EVERY, schema_with = "duration_schema")]
+    relogin_every: Option<Duration>,
     #[schemars(description = RESTART_ON_ERROR)]
     restart_on_error: Option<bool>,
     #[schemars(description = RESUME)]
@@ -317,6 +326,7 @@ pub struct Account {
     pub stall_after: Duration,
     pub on_stall: OnStall,
     pub relogin: Option<Relogin>,
+    pub relogin_every: Option<Duration>,
     pub restart_on_error: bool,
     pub resume: bool,
     pub script: Option<Script>,
@@ -504,6 +514,7 @@ impl AccountConfig {
             auto_relogin: self.auto_relogin,
             relogin_delay: self.relogin_delay,
             relogin_attempts: self.relogin_attempts,
+            relogin_every: self.relogin_every,
             restart_on_error: self.restart_on_error,
             resume: self.resume,
             room: self.room,
@@ -538,6 +549,12 @@ impl AccountConfig {
                 "account {name}: relogin_attempts is at least 1; turn auto_relogin off instead"
             ));
         }
+        if settings
+            .relogin_every
+            .is_some_and(|every| every < RELOGIN_EVERY_MIN)
+        {
+            return Err(format!("account {name}: relogin_every is at least 5m"));
+        }
         let script = match &self.script {
             Some(path) => Some(Script {
                 path: dir.join(path),
@@ -563,6 +580,7 @@ impl AccountConfig {
             stall_after: settings.stall_after.unwrap_or(STALL_AFTER_DEFAULT),
             on_stall: settings.on_stall.unwrap_or_default(),
             relogin,
+            relogin_every: settings.relogin_every,
             restart_on_error: settings.restart_on_error.unwrap_or(false),
             resume: settings.resume.unwrap_or(false),
             script,
@@ -717,6 +735,7 @@ impl Account {
             stall_after: STALL_AFTER_DEFAULT,
             on_stall: OnStall::Warn,
             relogin: None,
+            relogin_every: None,
             restart_on_error: false,
             resume: false,
             script: None,
@@ -735,6 +754,7 @@ mod tests {
         server = "Twilly"
         client_version = "5.32"
         relogin_delay = "30s"
+        relogin_every = "2h"
         restart_on_error = true
         resume = true
         room = 1234
@@ -870,6 +890,7 @@ mod tests {
                 attempts: Some(2)
             })
         );
+        assert_eq!(healer.relogin_every, Some(Duration::from_secs(7200)));
         assert!(
             !healer.restart_on_error && !healer.resume && healer.auto_run,
             "an account overrides a default"
@@ -913,11 +934,17 @@ mod tests {
             "an account logs back in by default"
         );
         assert_eq!(relogin("auto_relogin = false").unwrap()[0].relogin, None);
+        assert_eq!(relogin("").unwrap()[0].relogin_every, None);
+        assert_eq!(
+            relogin("relogin_every = \"4h\"").unwrap()[0].relogin_every,
+            Some(Duration::from_secs(4 * 3600))
+        );
         for bad in [
             "auto_relogin = false\nrelogin_attempts = 3",
             "auto_relogin = false\nrelogin_delay = \"10s\"",
             "relogin_delay = \"3s\"",
             "relogin_attempts = 0",
+            "relogin_every = \"4m\"",
             "autologin = false",
             "reconnect = 30",
             "reconnect_attempts = 2",

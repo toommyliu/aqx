@@ -46,6 +46,7 @@ aqx looks for `./aqx.toml`, then `~/aqx/aqx.toml`. Set `AQX_HOME` to replace `~/
 | `auto_relogin` | Log back in to `server` after a failed login, a lost connection or a kick, then start the script again. A wrong password isn't retried. Defaults to `true`. |
 | `relogin_delay` | The wait before the first try, like `"5s"`. It doubles after each failed try, up to 5 minutes, and is never shorter than a kick's lockout. A connection that lasts 5 minutes starts the wait over. At least `"4s"`. Defaults to `"5s"`. |
 | `relogin_attempts` | How many failed tries in a row before the account goes offline. No limit unless set. |
+| `relogin_every` | Log out and back in each time the account has been online this long, like `"4h"`. A running script starts again after, and an idle account stays idle. aqx waits while the script is paused. At least `"5m"`. Off unless set. |
 | `restart_on_error` | Run the script again when it throws, after 10 seconds, doubling up to 5 minutes. A run that lasts 5 minutes starts the wait over. Defaults to `false`. |
 | `resume` | After `aqx down`, `ctrl+c` or a crash, the next session brings back the script and queue the account had. See [Resume](#resume). Defaults to `false`. |
 | `stall_after` | How long a running script can go without progress before the account counts as stalled, like `"90s"`, `"5m"` or `"1h"`. Progress is a kill, an item change, a quest turn-in or a map join. Defaults to `"5m"`. |
