@@ -1,5 +1,5 @@
 import { createDebouncedValue } from "@tanstack/solid-pacer";
-import { createMutation, createQuery, keepPreviousData, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, createQuery, keepPreviousData, replaceEqualDeep, useQueryClient } from "@tanstack/solid-query";
 import { toast } from "solid-sonner";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 
@@ -26,6 +26,7 @@ import {
   type DeclaredArg,
   type Problem,
   type Server,
+  type SkuaLibrary,
   type SkuaOption,
   type SkuaPane,
   api,
@@ -560,6 +561,7 @@ function Skua(props: Pick) {
     queryKey: ["skua", debounced()],
     queryFn: () => api.skua(debounced()),
     placeholderData: keepPreviousData,
+    reconcile: replaceEqualDeep<SkuaLibrary>,
   }));
   const library = () => found.data;
   let scroller!: HTMLDivElement;
@@ -570,11 +572,11 @@ function Skua(props: Pick) {
   return (
     <div class="picker">
       <div class="toolbar">
-        <label class="field grow">
-          <span class="visually-hidden">Search the Skua scripts</span>
+        <div class="input-group grow">
           <input
             ref={input}
             type="search"
+            aria-label="Search the Skua scripts"
             placeholder="Search names, or #tag"
             value={query()}
             onInput={(e) => setQuery(e.currentTarget.value)}
@@ -585,7 +587,21 @@ function Skua(props: Pick) {
               }
             }}
           />
-        </label>
+          <Show when={query()}>
+            <button
+              type="button"
+              class="icon-button"
+              aria-label="Clear the search"
+              data-tip="Clear"
+              onClick={() => {
+                setQuery("");
+                input.focus();
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          </Show>
+        </div>
       </div>
       <Switch>
         <Match when={found.error}>
@@ -597,11 +613,11 @@ function Skua(props: Pick) {
         <Match when={(() => { const l = library(); return l?.state === "failed" ? l : undefined; })()}>
           {(l) => <p class="error">{l().error}</p>}
         </Match>
-        <Match when={(() => { const l = library(); return l?.state === "ready" ? l : undefined; })()}>
+        <Match when={(() => { const l = library(); return l?.state === "ready" ? l : undefined; })()} keyed>
           {(l) => (
             <VirtualList
               label="Skua scripts"
-              items={l().entries}
+              items={l.entries}
               ref={(el) => (scroller = el)}
               empty="Nothing matches"
               row={(entry) => (
@@ -612,7 +628,7 @@ function Skua(props: Pick) {
                       <span class="muted wrap">{entry.description}</span>
                     </Show>
                     <span class="muted small path">
-                      {entry.path.startsWith(`${l().folder}/`) ? entry.path.slice(l().folder.length + 1) : entry.path}
+                      {entry.path.startsWith(`${l.folder}/`) ? entry.path.slice(l.folder.length + 1) : entry.path}
                       {entry.tags.map((t) => `  #${t}`).join("")}
                     </span>
                   </button>

@@ -265,6 +265,10 @@ textarea {
   background: var(--surface);
 }
 
+.input-group input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 input[type="checkbox"],
 .tick {
   appearance: none;
@@ -1635,21 +1639,21 @@ textarea.code {
   min-width: 0;
 }
 
-.reveal {
+.input-group {
   position: relative;
   display: flex;
 }
 
-.reveal input {
+.input-group input {
   flex: 1;
   min-width: 0;
 }
 
-.reveal input:not(:last-child) {
+.input-group input:not(:last-child) {
   padding-right: 30px;
 }
 
-.reveal .icon-button {
+.input-group .icon-button {
   position: absolute;
   right: 3px;
   top: 50%;
@@ -2144,6 +2148,20 @@ table.keys {
   .icon-button {
     width: 40px;
     min-height: 40px;
+  }
+
+  .input-group input:not(:last-child) {
+    padding-right: 40px;
+  }
+
+  .input-group .icon-button {
+    top: 1px;
+    bottom: 1px;
+    right: 1px;
+    width: 36px;
+    height: auto;
+    min-height: 0;
+    transform: none;
   }
 
   .top button,
