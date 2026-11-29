@@ -1189,7 +1189,7 @@ function TextInput(props: {
   const [revealed, setRevealed] = createSignal(false);
   return (
     <div class="control">
-      <div class="reveal">
+      <div class="input-group">
         <input
           id={props.id}
           type={props.type === "password" && !revealed() ? "password" : "text"}
