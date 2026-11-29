@@ -628,6 +628,7 @@ impl Server {
             self.fleet.supervise(Instant::now());
             if !self.down.load(Ordering::SeqCst) {
                 self.fleet.fire_due(jiff::Timestamp::now());
+                self.fleet.relogin_due(Instant::now());
             }
             self.keep_resumable();
             print_new(&self.fleet, &mut printed, print);

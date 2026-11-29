@@ -306,6 +306,8 @@ pub struct Board {
     requested: Option<(u64, Script)>,
     runs: u64,
     links: u64,
+    session_link: u64,
+    ready_at: Option<Instant>,
     queued_runs: usize,
     queued_logins: usize,
     last_progress: Instant,
@@ -334,6 +336,8 @@ impl Default for Board {
             requested: None,
             runs: 0,
             links: 0,
+            session_link: 0,
+            ready_at: None,
             queued_runs: 0,
             queued_logins: 0,
             last_progress: Instant::now(),
@@ -453,6 +457,8 @@ impl Board {
             Event::Ready { gold, .. } => {
                 self.stats.gold_from.get_or_insert(*gold);
             }
+            Event::Phase(Phase::Ready) => self.ready_at = Some(now),
+            Event::Phase(_) => self.ready_at = None,
             _ => {}
         }
         let text = match event {
@@ -481,6 +487,7 @@ pub struct Account {
     script: Option<Script>,
     auto_run: bool,
     schedules: Vec<Schedule>,
+    relogin_every: Option<Duration>,
     restart_on_error: bool,
     resume: bool,
     room: Option<u32>,
@@ -572,9 +579,7 @@ impl Account {
         board
             .log
             .push(Channel::Aqx, "logging out to log in again".into());
-        self.send(Command::Logout);
-        board.queued_logins += 1;
-        self.send(Command::Login { link: board.links });
+        self.relink(&mut board);
         if let Some(script) = script {
             self.queue_run(&mut board, script);
         }
@@ -814,9 +819,7 @@ impl Account {
         let busy_scheduled = board.scheduled == Some(board.runs);
         let relogging = relogin && matches!(moment, Moment::Busy(_) | Moment::Idle);
         if relogging {
-            self.send(Command::Logout);
-            board.queued_logins += 1;
-            self.send(Command::Login { link: board.links });
+            self.relink(&mut board);
         }
         let then = match (moment, first) {
             (Moment::Changing, _) => unreachable!("returned above"),
@@ -879,6 +882,43 @@ impl Account {
         .collect::<Vec<_>>()
         .join("; ");
         board.log.push(Channel::Aqx, format!("schedule: {text}"));
+    }
+
+    fn relink(&self, board: &mut Board) {
+        self.send(Command::Logout);
+        board.queued_logins += 1;
+        self.send(Command::Login { link: board.links });
+    }
+
+    fn relogin_if_due(&self, now: Instant) {
+        let Some(every) = self.relogin_every else {
+            return;
+        };
+        let mut board = self.board();
+        let Some(ready_at) = board.ready_at else {
+            return;
+        };
+        if now.saturating_duration_since(ready_at) < every
+            || board.session_link != board.links
+            || matches!(&board.run, Run::Running { cancel, .. } if cancel.is_cancelled())
+        {
+            return;
+        }
+        let current = match board.moment() {
+            Moment::Busy(current) => Some(current),
+            Moment::Idle => None,
+            Moment::Paused | Moment::Changing | Moment::Offline => return,
+        };
+        let text = format!(
+            "online for {} min; logging out and back in",
+            every.as_secs() / 60
+        );
+        board.log.push(Channel::Aqx, text);
+        self.relink(&mut board);
+        if let Some(current) = current {
+            let scheduled = board.scheduled == Some(board.runs);
+            self.start(&mut board, current, scheduled);
+        }
     }
 
     pub fn stop(&self) -> Result<(), &'static str> {
@@ -1248,6 +1288,7 @@ impl Fleet {
             script: config.script,
             auto_run: config.auto_run,
             schedules: config.schedules,
+            relogin_every: config.relogin_every,
             restart_on_error: config.restart_on_error,
             resume: config.resume,
             room: config.room,
@@ -1369,6 +1410,12 @@ impl Fleet {
 
     pub fn scheduled(&self) -> bool {
         self.accounts().iter().any(|a| !a.schedules.is_empty())
+    }
+
+    pub fn relogin_due(&self, now: Instant) {
+        for account in self.accounts() {
+            account.relogin_if_due(now);
+        }
     }
 
     pub fn fire_due(&self, now: Timestamp) {
@@ -1724,6 +1771,8 @@ impl Linked {
             server: server.to_owned(),
             since: Instant::now(),
         };
+        board.session_link = board.links;
+        board.ready_at = None;
         if let Some(recorder) = &board.recording {
             self.account.show_packets(recorder, session);
         }
@@ -1922,6 +1971,7 @@ impl Account {
             script,
             auto_run: true,
             schedules: Vec::new(),
+            relogin_every: None,
             restart_on_error: false,
             resume: false,
             room: None,
@@ -2497,6 +2547,91 @@ mod tests {
         assert!(
             inbox.try_recv().is_err(),
             "an offline account has nothing to log back in"
+        );
+        hang_up_in.send(()).unwrap();
+        harness.session.logout();
+    }
+
+    #[test]
+    fn relogin_every_logs_out_and_back_in_once_the_account_was_online_that_long() {
+        let (hang_up_in, hang_up) = mpsc::channel::<()>();
+        let harness = Harness::start(Options::default(), move |listener| {
+            let mut peer = Peer::accept(&listener);
+            peer.serve_to_ready();
+            let _ = hang_up.recv();
+        });
+        harness.session.ready().wait().unwrap();
+        let every = Duration::from_secs(4 * 3600);
+        let since = Instant::now();
+        let tick = |online: Duration, farming: bool, act: &dyn Fn(&Account)| {
+            let (mut account, inbox) = Account::queueing("player1", Some(farm()));
+            account.relogin_every = Some(every);
+            {
+                let mut board = account.board();
+                board.link = Link::Session {
+                    session: harness.session.clone(),
+                    server: "Test".into(),
+                    since,
+                };
+                board.ready_at = Some(since);
+                if farming {
+                    board.run = Run::Running {
+                        script: farm().path,
+                        cancel: Cancel::default(),
+                    };
+                    board.last = Some(farm());
+                }
+            }
+            act(&account);
+            account.relogin_if_due(since + online);
+            account.relogin_if_due(since + online);
+            let linked = linked(account);
+            inbox
+                .try_iter()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|command| match command {
+                    Command::Login { .. } => Some(PathBuf::from("login")),
+                    Command::Logout => Some(PathBuf::from("logout")),
+                    Command::Run { script, run } => {
+                        linked.take_run(&script, run).map(|_| script.path)
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let some = |path: &str| Some(PathBuf::from(path));
+        let nothing = &|_: &Account| {};
+        assert_eq!(
+            tick(every - Duration::from_secs(1), true, nothing),
+            vec![],
+            "an account online for less than relogin_every stays on"
+        );
+        assert_eq!(
+            tick(every, true, nothing),
+            vec![some("logout"), some("login"), some("/srv/farm.ts")],
+            "the running script starts again after the relogin, and a second tick waits for it"
+        );
+        assert_eq!(
+            tick(every, false, nothing),
+            vec![some("logout"), some("login")],
+            "an idle account stays idle"
+        );
+        assert_eq!(
+            tick(every, true, &|account| account.stop().unwrap()),
+            vec![],
+            "a stopped script doesn't start again"
+        );
+        assert_eq!(
+            tick(every, true, &|account| {
+                account.board().record(&Event::Phase(Phase::Handshaking));
+            }),
+            vec![],
+            "a reconnecting session waits until it's ready again"
+        );
+        assert_eq!(
+            tick(every, false, &|account| account.logout().unwrap()),
+            vec![some("logout")],
+            "a logout isn't followed by a login"
         );
         hang_up_in.send(()).unwrap();
         harness.session.logout();
