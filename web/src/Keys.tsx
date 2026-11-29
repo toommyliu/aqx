@@ -1,33 +1,43 @@
 import {
   createAppHotkeyList,
-  createFormatForDisplay,
   createHotkeyRecorder,
   useCustomHotkeys,
 } from "@tanstack/solid-hotkeys";
 import { For, Show, createMemo, createSignal } from "solid-js";
-import { type AppHotkeyId, detectPlatform } from "@tanstack/hotkeys";
-import { fixedKeys, inBrowserTab } from "./hotkeys";
+import { type AppHotkeyId, type Hotkey, detectPlatform } from "@tanstack/hotkeys";
+import { fixedKeys, formatShortcut, inBrowserTab } from "./hotkeys";
 import { setDialog } from "./store";
 import { KeyCaps, Modal } from "./ui";
 
 export function Keys() {
   const list = createAppHotkeyList();
   const custom = useCustomHotkeys();
-  const format = createFormatForDisplay();
   const [editing, setEditing] = createSignal<AppHotkeyId | null>(null);
   const [error, setError] = createSignal("");
+  const reportConflict = (hotkey: Hotkey, names: string[]) =>
+    setError(`${formatShortcut(hotkey)} is already ${names.join(", ")}. Move that one first.`);
   const recorder = createHotkeyRecorder(() => ({
-    recordBy: "key",
+    recordBy: "code",
+    detectConflicts: {
+      includeDisabled: true,
+      exclude: ({ options }) => !options.appHotkeyId || options.appHotkeyId === editing(),
+    },
+    onReject: ({ reason, hotkey, conflicts }) => {
+      if (reason === "alt-graph" || reason === "missing-code") {
+        recorder.cancelRecording();
+        setError(reason === "alt-graph" ? "Choose a shortcut without AltGr." : "The browser couldn't identify that key.");
+        return;
+      }
+      if (!hotkey || !conflicts?.length) return;
+      recorder.cancelRecording();
+      reportConflict(hotkey, conflicts.map(({ registration }) => registration.options.meta?.name ?? registration.id));
+    },
     onRecord: (hotkey) => {
       const id = editing();
       setEditing(null);
       if (!id) return;
       const conflicts = custom.setCustomHotkey(id, hotkey);
-      setError(
-        conflicts.length
-          ? `${format(hotkey)} is already ${conflicts.map((c) => c.meta?.name ?? c.id).join(", ")}. Move that one first.`
-          : "",
-      );
+      if (conflicts.length) reportConflict(hotkey, conflicts.map((c) => c.meta?.name ?? c.id));
     },
     onCancel: () => setEditing(null),
   }));
@@ -91,7 +101,7 @@ export function Keys() {
                           <Show when={row.appHotkey.hotkey} fallback={<span class="muted">none</span>}>
                             {(hotkey) => (
                               <>
-                                <Show when={typeof hotkey() === "string" ? String(hotkey()) : undefined} fallback={format(hotkey())}>
+                                <Show when={typeof hotkey() === "string" ? String(hotkey()) : undefined} fallback={formatShortcut(hotkey())}>
                                   {(chord) => <KeyCaps hotkey={chord()} custom={row.isCustom} />}
                                 </Show>
                                 <Show when={row.isCustom}>
@@ -137,7 +147,7 @@ export function Keys() {
       </For>
       <p class="muted small">
         <Show when={!inBrowserTab}>
-          {format("Mod+1")} to {format("Mod+9")} open the first nine accounts; hold {detectPlatform() === "mac" ? "⌘" : "Ctrl"} to see their numbers.{" "}
+          {formatShortcut("Mod+1")} to {formatShortcut("Mod+9")} open the first nine accounts; hold {detectPlatform() === "mac" ? "⌘" : "Ctrl"} to see their numbers.{" "}
         </Show>
         In lists, ↑ ↓ move, Home and End jump, and Enter opens. Tabs move with ← →. In the script picker, ← goes up a
         folder. Esc closes a dialog.

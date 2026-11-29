@@ -1,4 +1,6 @@
+import { ALL_KEYS, type DisplayHotkey, PUNCTUATION_CODE_MAP, formatForDisplay, normalizeKeyName, parseHotkey } from "@tanstack/hotkeys";
 import { defineAppHotkeys } from "@tanstack/solid-hotkeys";
+import { createResource, createRoot } from "solid-js";
 
 const account = "Accounts";
 const app = "App";
@@ -25,6 +27,39 @@ export const appHotkeys = defineAppHotkeys({
 });
 
 export const inBrowserTab = matchMedia("(display-mode: browser)").matches;
+
+const browser: Navigator & {
+  keyboard?: Partial<Pick<EventTarget, "addEventListener">> & { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> };
+} = navigator;
+
+export const keyboardLayout = createRoot(() => {
+  const keyboard = browser.keyboard;
+  const [layout, { refetch }] = createResource(() => keyboard?.getLayoutMap?.().catch(() => undefined));
+  const refresh = () => void refetch();
+  if (keyboard?.addEventListener) keyboard.addEventListener("layoutchange", refresh);
+  else if (keyboard?.getLayoutMap) window.addEventListener("focus", refresh);
+  return layout;
+});
+
+export function formatShortcut(hotkey: DisplayHotkey): string {
+  return formatForDisplay(hotkey, { layoutMap: keyboardLayout() });
+}
+
+const namedKeys: ReadonlySet<string> = ALL_KEYS;
+
+export function ariaShortcut(hotkey: string | undefined): string | undefined {
+  if (!hotkey) return;
+  const { code, key, modifiers } = parseHotkey(hotkey);
+  let label = key;
+  if (code !== undefined) {
+    const mapped = keyboardLayout()?.get(code);
+    if (mapped) label = normalizeKeyName(mapped);
+    else if (namedKeys.has(code)) label = code;
+    else if (Object.hasOwn(PUNCTUATION_CODE_MAP, code)) label = PUNCTUATION_CODE_MAP[code];
+    else label = /^(?:Key|Digit)([A-Z0-9])$/.exec(code)?.[1];
+  }
+  if (label) return [...modifiers, label === "+" ? "Plus" : label].join("+");
+}
 
 export const fixedKeys: ReadonlySet<string> = new Set(
   Object.entries(appHotkeys)
