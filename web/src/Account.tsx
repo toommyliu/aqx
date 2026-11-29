@@ -14,7 +14,8 @@ import {
   onMount,
 } from "solid-js";
 import { type AppHotkeyId } from "@tanstack/hotkeys";
-import { createFormatForDisplay, useAppHotkeys } from "@tanstack/solid-hotkeys";
+import { useAppHotkeys } from "@tanstack/solid-hotkeys";
+import { ariaShortcut, formatShortcut } from "./hotkeys";
 import { createCountdown } from "./timing";
 import { farmProgress } from "./farming";
 import { pauseOrResume, recordOrStop, recordable, tone } from "./App";
@@ -282,7 +283,6 @@ function Action(props: {
   blocked?: string | false;
 }) {
   const hotkeys = useAppHotkeys();
-  const format = createFormatForDisplay();
   const why = createUniqueId();
   const key = () => {
     const hotkey = hotkeys()[props.keys].hotkey;
@@ -291,13 +291,13 @@ function Action(props: {
   const tip = () => {
     if (props.blocked) return props.blocked;
     const k = key();
-    return k ? `${props.label} (${format(k)})` : props.label;
+    return k ? `${props.label} (${formatShortcut(k)})` : props.label;
   };
   return (
     <button
       type="button"
       class="action"
-      aria-keyshortcuts={key()}
+      aria-keyshortcuts={ariaShortcut(key())}
       data-tip={tip()}
       aria-disabled={props.blocked ? "true" : undefined}
       aria-describedby={props.blocked ? why : undefined}
@@ -328,7 +328,6 @@ function SplitMenu(props: { label: string; item: MenuItem }) {
   onCleanup(() => release?.());
   const id = createUniqueId();
   const hotkeys = useAppHotkeys();
-  const format = createFormatForDisplay();
   const key = () => {
     const keys = props.item.keys;
     const hotkey = keys === undefined ? undefined : hotkeys()[keys].hotkey;
@@ -362,7 +361,7 @@ function SplitMenu(props: { label: string; item: MenuItem }) {
       >
         <button
           type="button"
-          aria-keyshortcuts={key()}
+          aria-keyshortcuts={ariaShortcut(key())}
           onClick={() => {
             button.parentElement?.querySelector("button")?.focus();
             menu.hidePopover();
@@ -372,7 +371,7 @@ function SplitMenu(props: { label: string; item: MenuItem }) {
           {props.item.title}
           <span class="muted small">
             {props.item.note}
-            <Show when={key()}>{(k) => ` (${format(k())})`}</Show>
+            <Show when={key()}>{(k) => ` (${formatShortcut(k())})`}</Show>
           </span>
         </button>
       </div>
@@ -665,7 +664,7 @@ function Search(props: { label: string }) {
       id="search"
       type="search"
       aria-label={props.label}
-      aria-keyshortcuts={key()}
+      aria-keyshortcuts={ariaShortcut(key())}
       placeholder="Search"
       value={search()}
       onInput={(e) => setSearch(e.currentTarget.value)}

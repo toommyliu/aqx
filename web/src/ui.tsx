@@ -36,6 +36,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { For, Index, type JSX, Show, createSignal, createUniqueId, onMount } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { api } from "./wire";
+import { formatShortcut, keyboardLayout } from "./hotkeys";
 import { observeTime } from "./timing";
 
 const ICONS = {
@@ -81,8 +82,8 @@ export function Icon(props: { name: IconName }) {
 export function KeyCaps(props: { hotkey: string; custom?: boolean }) {
   const chord = () => props.hotkey as DisplayHotkeyChord;
   return (
-    <span class="keycaps" classList={{ custom: props.custom }} aria-label={formatForDisplay(chord())}>
-      <For each={formatForDisplay(chord(), { parts: true })}>{(part) => <kbd aria-hidden="true">{part}</kbd>}</For>
+    <span class="keycaps" classList={{ custom: props.custom }} aria-label={formatShortcut(chord())}>
+      <For each={formatForDisplay(chord(), { parts: true, layoutMap: keyboardLayout() })}>{(part) => <kbd aria-hidden="true">{part}</kbd>}</For>
     </span>
   );
 }
