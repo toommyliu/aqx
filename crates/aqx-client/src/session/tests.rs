@@ -5644,6 +5644,31 @@ fn local_cell_movement_updates_state_without_sending_a_packet() {
 }
 
 #[test]
+fn a_drop_that_fills_the_stack_sets_the_capped_quantity() {
+    let harness = Harness::start(Options::default(), |listener| {
+        let mut peer = Peer::accept(&listener);
+        peer.serve_to_ready();
+        peer.send(&json_message(json!({"cmd":"addItems","items":{"80511":{
+            "ItemID":80511,"CharItemID":7,"sName":"Dragon Skin","iQty":615,"iQtyNow":998359,
+            "iStk":1000000,"bBank":0
+        }}})));
+        peer.send(&json_message(json!({"cmd":"addItems","items":{"80511":{
+            "iQty":-293,"iQtyNow":1000000,"CharItemID":7,"bBank":0
+        }}})));
+        peer.send("%xt%multiLoginWarning%-1%");
+    });
+    let session = harness.session.clone();
+    let events = harness.finish();
+    assert!(
+        !events.iter().any(|e| matches!(e, Event::Unreadable { .. })),
+        "{events:?}"
+    );
+    let world = session.snapshot();
+    let skin = world.inventory.iter().find(|item| item.id == ItemId(80511));
+    assert_eq!(skin.map(|item| item.qty), Some(1000000));
+}
+
+#[test]
 fn raw_bank_replies_merge_items_and_publish_load_events() {
     let harness = Harness::start(Options::default(), |listener| {
         let mut peer = Peer::accept(&listener);
