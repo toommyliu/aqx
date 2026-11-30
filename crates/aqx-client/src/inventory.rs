@@ -228,11 +228,15 @@ impl Inventory {
         let (name, qty, place) = match added.char_item_id.filter(|_| !added.temp) {
             None => match self.temp.iter_mut().find(|i| i.id == id) {
                 Some(held) => {
-                    held.qty = added.qty_now.unwrap_or(held.qty + added.qty);
+                    held.qty = added
+                        .qty_now
+                        .unwrap_or(held.qty.saturating_add_signed(added.qty));
                     (held.name.clone(), held.qty, Place::Temp)
                 }
                 None => {
-                    let qty = added.qty_now.unwrap_or(added.qty);
+                    let qty = added
+                        .qty_now
+                        .unwrap_or(0u32.saturating_add_signed(added.qty));
                     self.temp.push(TempItem {
                         id,
                         name: added.name.clone(),
@@ -255,11 +259,15 @@ impl Inventory {
                 let items = Arc::make_mut(&mut self.items);
                 match items.iter_mut().find(|i| i.id == id) {
                     Some(held) => {
-                        held.qty = added.qty_now.unwrap_or(held.qty + added.qty);
+                        held.qty = added
+                            .qty_now
+                            .unwrap_or(held.qty.saturating_add_signed(added.qty));
                         (held.name.clone(), held.qty, Place::Inventory)
                     }
                     None => {
-                        let qty = added.qty_now.unwrap_or(added.qty);
+                        let qty = added
+                            .qty_now
+                            .unwrap_or(0u32.saturating_add_signed(added.qty));
                         items.push(Item {
                             id,
                             char_item_id,
@@ -294,7 +302,7 @@ impl Inventory {
 
     pub(crate) fn offer(&mut self, key: &str, offered: AddedItem) -> Option<Event> {
         let id = offered.id.or_else(|| key.parse().ok().map(ItemId))?;
-        let qty = offered.qty.max(1);
+        let qty = offered.qty.max(1).unsigned_abs();
         let event = Event::DropOffered {
             id,
             name: offered.name.clone(),
@@ -631,7 +639,7 @@ pub(crate) struct AddedItem {
     #[serde(rename = "sName", default)]
     name: String,
     #[serde(rename = "iQty", default, deserialize_with = "flex::int")]
-    qty: u32,
+    qty: i32,
     #[serde(rename = "iQtyNow", default, deserialize_with = "flex::opt_int")]
     pub(crate) qty_now: Option<u32>,
     #[serde(rename = "iStk", default, deserialize_with = "flex::int")]
