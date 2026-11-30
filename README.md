@@ -4,7 +4,7 @@ aqx is a headless AQW client written in Rust. You run and script your accounts f
 
 ## Requirements
 
-- [Rust](https://www.rust-lang.org/tools/install) 1.85 or newer
+- [Rust](https://www.rust-lang.org/tools/install) 1.89 or newer
 - [Node](https://nodejs.org/en/download) 24 or newer, which cargo uses to build the web UI
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), only to run Skua scripts
 
