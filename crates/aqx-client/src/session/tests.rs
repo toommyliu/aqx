@@ -5672,6 +5672,24 @@ fn an_unreadable_message_names_the_field_and_carries_the_clipped_packet() {
 }
 
 #[test]
+fn an_unreadable_packet_with_personal_fields_it_cannot_redact_is_left_out() {
+    let harness = Harness::start(Options::default(), |listener| {
+        let mut peer = Peer::accept(&listener);
+        peer.serve_to_ready();
+        peer.send(r#"{"t":"xt","b":{"r":-1,"o":{"cmd":"initUserData","strEmail":"me@example.com""#);
+        peer.send("%xt%multiLoginWarning%-1%");
+    });
+    let events = harness.finish();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Unreadable { packet: None, .. })),
+        "{events:?}"
+    );
+    assert!(!format!("{events:?}").contains("me@example.com"));
+}
+
+#[test]
 fn a_drop_that_fills_the_stack_sets_the_capped_quantity() {
     let harness = Harness::start(Options::default(), |listener| {
         let mut peer = Peer::accept(&listener);

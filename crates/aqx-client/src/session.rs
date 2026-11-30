@@ -2860,7 +2860,7 @@ impl Session {
         if let Err(error) = handled {
             self.emit(Event::Unreadable {
                 error,
-                packet: Some(clip(redact(&text))),
+                packet: scrubbed(&text).map(clip),
             });
         }
         if self.watched() {
@@ -3266,13 +3266,21 @@ fn required_version(message: &str) -> Option<String> {
 
 fn clip(mut text: String) -> String {
     if text.len() > UNREADABLE_PACKET_LIMIT {
-        text.truncate(text.floor_char_boundary(UNREADABLE_PACKET_LIMIT));
+        let end = (0..=UNREADABLE_PACKET_LIMIT)
+            .rev()
+            .find(|&i| text.is_char_boundary(i))
+            .unwrap_or_default();
+        text.truncate(end);
         text.push('…');
     }
     text
 }
 
 fn redact(text: &str) -> String {
+    scrubbed(text).unwrap_or_else(|| text.to_owned())
+}
+
+fn scrubbed(text: &str) -> Option<String> {
     fn scrub(value: &mut Value) -> bool {
         match value {
             Value::Object(map) => {
@@ -3294,16 +3302,14 @@ fn redact(text: &str) -> String {
         }
     }
     if !REDACTED_KEYS.iter().any(|key| text.contains(key)) {
-        return text.to_owned();
+        return Some(text.to_owned());
     }
-    let Ok(mut value) = serde_json::from_str::<Value>(text) else {
-        return text.to_owned();
-    };
-    if scrub(&mut value) {
+    let mut value = serde_json::from_str::<Value>(text).ok()?;
+    Some(if scrub(&mut value) {
         value.to_string()
     } else {
         text.to_owned()
-    }
+    })
 }
 
 #[cfg(test)]
