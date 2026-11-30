@@ -31,7 +31,6 @@ import {
   ordered,
   paint,
   redaction,
-  say,
   select,
   selected,
   session,
@@ -43,7 +42,7 @@ import {
   startFeed,
   toggleMark,
 } from "./store";
-import { Icon, type IconName, ServerName, Since, Tooltips, anchor, arrows, canHover, clock, number } from "./ui";
+import { HOLD_MS, Icon, type IconName, ServerName, Since, Tooltips, anchor, arrows, clock, number } from "./ui";
 import { type Account, isOffline, isOnline, isRunning, reason, stateLabel } from "./wire";
 
 export function pauseOrResume(on: number[]) {
@@ -475,7 +474,6 @@ function stopSelecting() {
   setMarked(new Set<string>());
 }
 
-const HOLD_MS = 450;
 const PEEK_MS = 500;
 const UNPEEK_MS = 100;
 
@@ -1019,7 +1017,6 @@ function Selection() {
               data-tip={blocked() || (partial() ? `${b.label().replace("…", "")} the ${count(on().length)} it applies to` : undefined)}
               onClick={() => {
                 if (!blocked()) b.run(on());
-                else if (!canHover()) say(blocked());
               }}
             >
               <Icon name={b.icon()} />

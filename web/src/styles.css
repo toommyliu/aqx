@@ -2250,6 +2250,14 @@ main:focus-visible {
   background: var(--raised);
 }
 
+@media (hover: none) {
+  [data-tip] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
 .tooltip {
   position: fixed;
   inset: auto;

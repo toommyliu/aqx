@@ -176,8 +176,6 @@ export function span(secs: number) {
   return `${secs}s`;
 }
 
-export const canHover = () => matchMedia("(hover: hover)").matches;
-
 export function Found(props: { text: string; find: RegExp | null }) {
   const parts = () => (props.find ? props.text.split(new RegExp(`(${props.find.source})`, "giu")) : [props.text]);
   return <Index each={parts()}>{(part, i) => (i % 2 === 1 ? <mark>{part()}</mark> : <>{part()}</>)}</Index>;
@@ -270,20 +268,32 @@ export function anchor(reference: Element, floating: HTMLElement, placement: "bo
   });
 }
 
+export const HOLD_MS = 450;
+
+const ACTIONABLE = 'a[href], button:not(.detail-tip, [aria-disabled="true"]), input, select, textarea, summary, label';
+
 export function Tooltips() {
   let tip!: HTMLDivElement;
+  let current: HTMLElement | undefined;
   let stop: (() => void) | undefined;
+  let hold: number | undefined;
+  let held: HTMLElement | undefined;
+  const tipOf = (target: EventTarget | null) =>
+    target instanceof Element ? target.closest<HTMLElement>("[data-tip]") ?? undefined : undefined;
+  const tappable = (el: HTMLElement) => el.closest(ACTIONABLE) === null;
   const hide = () => {
     stop?.();
     stop = undefined;
+    current = undefined;
     if (tip.matches(":popover-open")) tip.hidePopover();
   };
-  const show = (target: EventTarget | null) => {
-    const el = target instanceof Element ? target.closest<HTMLElement>("[data-tip]") : null;
-    if (!el) return hide();
+  const show = (el: HTMLElement | undefined) => {
+    if (!el?.dataset.tip) return hide();
     stop?.();
+    current = el;
     const update = () => {
-      tip.textContent = el.dataset.tip ?? "";
+      if (el.dataset.tip) tip.textContent = el.dataset.tip;
+      else hide();
     };
     update();
     if (!tip.matches(":popover-open")) tip.showPopover();
@@ -295,15 +305,55 @@ export function Tooltips() {
       unanchor();
     };
   };
+  const press = (e: PointerEvent) => {
+    clearTimeout(hold);
+    hold = undefined;
+    held = undefined;
+    const el = tipOf(e.target);
+    const touch = e.pointerType !== "mouse";
+    if (!(touch && el && el === current && tappable(el))) hide();
+    if (!touch || !el) return;
+    hold = window.setTimeout(() => {
+      hold = undefined;
+      held = el;
+      show(el);
+    }, HOLD_MS);
+  };
+  const lift = (e: PointerEvent) => {
+    if (hold === undefined) return;
+    clearTimeout(hold);
+    hold = undefined;
+    const el = tipOf(e.target);
+    if (!el || !tappable(el)) return;
+    if (el === current) hide();
+    else show(el);
+  };
   onMount(() => {
-    const over = (e: Event) => (matchMedia("(hover: hover)").matches ? show(e.target) : undefined);
+    const over = (e: PointerEvent) => (e.pointerType === "mouse" ? show(tipOf(e.target)) : undefined);
     const focus = (e: FocusEvent) =>
-      e.target instanceof Element && e.target.matches(":focus-visible") ? show(e.target) : hide();
+      e.target instanceof Element && e.target.matches(":focus-visible") ? show(tipOf(e.target)) : undefined;
+    const blur = (e: FocusEvent) => (tipOf(e.target) === current ? hide() : undefined);
     const key = (e: KeyboardEvent) => (e.key === "Escape" ? hide() : undefined);
+    const cancel = () => {
+      clearTimeout(hold);
+      hold = undefined;
+    };
+    const within = (e: Event) => held !== undefined && e.target instanceof Node && held.contains(e.target);
+    const swallow = (e: Event) => {
+      if (!within(e)) return;
+      held = undefined;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const menu = (e: Event) => (within(e) || hold !== undefined ? e.preventDefault() : undefined);
     document.addEventListener("pointerover", over);
     document.addEventListener("focusin", focus);
-    document.addEventListener("focusout", hide);
-    document.addEventListener("pointerdown", hide);
+    document.addEventListener("focusout", blur);
+    document.addEventListener("pointerdown", press);
+    document.addEventListener("pointerup", lift);
+    document.addEventListener("pointercancel", cancel);
+    document.addEventListener("click", swallow, true);
+    document.addEventListener("contextmenu", menu, true);
     document.addEventListener("keydown", key);
   });
   return <div class="tooltip" popover="manual" ref={tip} aria-hidden="true" />;
