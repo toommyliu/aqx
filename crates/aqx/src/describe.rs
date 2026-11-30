@@ -92,7 +92,14 @@ pub fn describe(event: &Event) -> Option<String> {
         | Event::AwayChanged { .. } => {
             return None;
         }
-        Event::Unreadable { error } => format!("unreadable message: {error}"),
+        Event::Unreadable {
+            error,
+            packet: None,
+        } => format!("unreadable message: {error}"),
+        Event::Unreadable {
+            error,
+            packet: Some(packet),
+        } => format!("unreadable message: {error} in {packet}"),
         Event::Packet { direction, text } => {
             let arrow = match direction {
                 Direction::In => "<",

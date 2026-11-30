@@ -71,6 +71,7 @@ const STABLE_CONNECTION: Duration = Duration::from_secs(300);
 const STAGE_WIDTH: i32 = 960;
 const STAGE_HEIGHT: i32 = 500;
 const REDACTED_KEYS: [&str; 2] = ["strEmail", "strIP"];
+const UNREADABLE_PACKET_LIMIT: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -2832,6 +2833,7 @@ impl Session {
             Ok(text) => self.receive_text(text, Origin::Server),
             Err(e) => self.emit(Event::Unreadable {
                 error: e.to_string(),
+                packet: None,
             }),
         }
     }
@@ -2856,7 +2858,10 @@ impl Session {
             Err(e) => Err(e.to_string()),
         };
         if let Err(error) = handled {
-            self.emit(Event::Unreadable { error });
+            self.emit(Event::Unreadable {
+                error,
+                packet: Some(clip(redact(&text))),
+            });
         }
         if self.watched() {
             self.outgoing
@@ -3133,11 +3138,12 @@ impl Session {
     fn parse_each<T: DeserializeOwned>(&mut self, what: &str, values: Vec<Value>) -> Vec<T> {
         values
             .into_iter()
-            .filter_map(|value| match serde_json::from_value(value) {
+            .filter_map(|value| match serde_path_to_error::deserialize(value) {
                 Ok(parsed) => Some(parsed),
                 Err(e) => {
                     self.emit(Event::Unreadable {
                         error: format!("{what}: {e}"),
+                        packet: None,
                     });
                     None
                 }
@@ -3256,6 +3262,14 @@ fn required_version(message: &str) -> Option<String> {
         .unwrap_or(rest.len());
     let version = rest[..end].trim_end_matches('.');
     (!version.is_empty()).then(|| version.to_owned())
+}
+
+fn clip(mut text: String) -> String {
+    if text.len() > UNREADABLE_PACKET_LIMIT {
+        text.truncate(text.floor_char_boundary(UNREADABLE_PACKET_LIMIT));
+        text.push('…');
+    }
+    text
 }
 
 fn redact(text: &str) -> String {
