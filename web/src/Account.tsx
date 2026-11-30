@@ -36,7 +36,6 @@ import {
   logLoading,
   fail,
   report,
-  say,
   search,
   setGameLines,
   setSearch,
@@ -46,7 +45,7 @@ import {
   view,
   hide,
 } from "./store";
-import { Found, Icon, type IconName, KeyCaps, ServerName, Since, amount, anchor, canHover, clock, number } from "./ui";
+import { Found, Icon, type IconName, KeyCaps, ServerName, Since, amount, anchor, clock, number } from "./ui";
 import {
   type Account,
   type Aura,
@@ -144,11 +143,9 @@ function Header(props: { account: Account; index: number }) {
           aria-pressed={a().recording !== null}
           aria-label="Record packets"
           aria-disabled={recordBlocked() ? "true" : undefined}
-          data-tip={a().recording ? "Stop recording" : "Record packets"}
+          data-tip={recordBlocked() || (a().recording ? "Stop recording" : "Record packets")}
           onClick={() => {
-            const blocked = recordBlocked();
-            if (!blocked) void recordOrStop([props.index]);
-            else if (!canHover()) say(blocked);
+            if (!recordBlocked()) void recordOrStop([props.index]);
           }}
         >
           <Show when={a().recording} fallback={<Icon name="record" />}>
@@ -218,9 +215,6 @@ function Vitals(props: { game: Game; account: Account }) {
             class="detail-tip"
             data-tip={xp()}
             aria-label={`lv ${g().level}, ${xp()}`}
-            onClick={() => {
-              if (!canHover()) say(xp());
-            }}
           >
             lv {g().level}
           </button>{" "}
@@ -303,7 +297,6 @@ function Action(props: {
       aria-describedby={props.blocked ? why : undefined}
       onClick={() => {
         if (!props.blocked) props.onClick();
-        else if (!canHover()) say(props.blocked);
       }}
     >
       <Icon name={props.icon} />
