@@ -71,6 +71,7 @@ const STABLE_CONNECTION: Duration = Duration::from_secs(300);
 const STAGE_WIDTH: i32 = 960;
 const STAGE_HEIGHT: i32 = 500;
 const REDACTED_KEYS: [&str; 2] = ["strEmail", "strIP"];
+const UNREADABLE_PACKET_LIMIT: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -2832,6 +2833,7 @@ impl Session {
             Ok(text) => self.receive_text(text, Origin::Server),
             Err(e) => self.emit(Event::Unreadable {
                 error: e.to_string(),
+                packet: None,
             }),
         }
     }
@@ -2856,7 +2858,10 @@ impl Session {
             Err(e) => Err(e.to_string()),
         };
         if let Err(error) = handled {
-            self.emit(Event::Unreadable { error });
+            self.emit(Event::Unreadable {
+                error,
+                packet: scrubbed(&text).map(clip),
+            });
         }
         if self.watched() {
             self.outgoing
@@ -3133,11 +3138,12 @@ impl Session {
     fn parse_each<T: DeserializeOwned>(&mut self, what: &str, values: Vec<Value>) -> Vec<T> {
         values
             .into_iter()
-            .filter_map(|value| match serde_json::from_value(value) {
+            .filter_map(|value| match serde_path_to_error::deserialize(value) {
                 Ok(parsed) => Some(parsed),
                 Err(e) => {
                     self.emit(Event::Unreadable {
                         error: format!("{what}: {e}"),
+                        packet: None,
                     });
                     None
                 }
@@ -3258,7 +3264,23 @@ fn required_version(message: &str) -> Option<String> {
     (!version.is_empty()).then(|| version.to_owned())
 }
 
+fn clip(mut text: String) -> String {
+    if text.len() > UNREADABLE_PACKET_LIMIT {
+        let end = (0..=UNREADABLE_PACKET_LIMIT)
+            .rev()
+            .find(|&i| text.is_char_boundary(i))
+            .unwrap_or_default();
+        text.truncate(end);
+        text.push('…');
+    }
+    text
+}
+
 fn redact(text: &str) -> String {
+    scrubbed(text).unwrap_or_else(|| text.to_owned())
+}
+
+fn scrubbed(text: &str) -> Option<String> {
     fn scrub(value: &mut Value) -> bool {
         match value {
             Value::Object(map) => {
@@ -3280,16 +3302,14 @@ fn redact(text: &str) -> String {
         }
     }
     if !REDACTED_KEYS.iter().any(|key| text.contains(key)) {
-        return text.to_owned();
+        return Some(text.to_owned());
     }
-    let Ok(mut value) = serde_json::from_str::<Value>(text) else {
-        return text.to_owned();
-    };
-    if scrub(&mut value) {
+    let mut value = serde_json::from_str::<Value>(text).ok()?;
+    Some(if scrub(&mut value) {
         value.to_string()
     } else {
         text.to_owned()
-    }
+    })
 }
 
 #[cfg(test)]

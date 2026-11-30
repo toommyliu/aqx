@@ -129,6 +129,7 @@ pub enum Event {
     },
     Unreadable {
         error: String,
+        packet: Option<String>,
     },
     Packet {
         direction: Direction,

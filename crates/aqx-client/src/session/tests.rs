@@ -969,7 +969,7 @@ fn a_malformed_inventory_item_is_skipped_without_blocking_login() {
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::Unreadable { error } if error.starts_with(kind)))
+                .any(|e| matches!(e, Event::Unreadable { error, .. } if error.starts_with(kind)))
         );
     }
 }
@@ -1258,7 +1258,7 @@ fn quest_status_follows_the_game_clients_checks() {
         .filter(|e| matches!(e, Event::Unreadable { .. }))
         .collect();
     assert!(
-        matches!(unreadable[..], [Event::Unreadable { error }] if error.starts_with("quest 16")),
+        matches!(unreadable[..], [Event::Unreadable { error, .. }] if error.starts_with("quest 16")),
         "{unreadable:?}"
     );
     let world = session.snapshot();
@@ -5641,6 +5641,52 @@ fn local_cell_movement_updates_state_without_sending_a_packet() {
         cell: "r1".into(),
         pad: "Right".into()
     }));
+}
+
+#[test]
+fn an_unreadable_message_names_the_field_and_carries_the_clipped_packet() {
+    let description = "x".repeat(5000);
+    let harness = Harness::start(Options::default(), move |listener| {
+        let mut peer = Peer::accept(&listener);
+        peer.serve_to_ready();
+        peer.send(&json_message(json!({"cmd":"addItems","items":{"80511":{
+            "iStk":-24,"sDesc":description
+        }}})));
+        peer.send("%xt%multiLoginWarning%-1%");
+    });
+    let events = harness.finish();
+    let unreadable: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Unreadable { error, packet } => Some((error.as_str(), packet.as_deref())),
+            _ => None,
+        })
+        .collect();
+    let [(error, Some(packet))] = unreadable[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(error, "addItems: items.80511.iStk: -24 is out of range");
+    assert!(packet.contains(r#""iStk":-24"#), "{packet}");
+    assert!(packet.ends_with('…'), "{packet}");
+    assert!(packet.len() <= 2000 + '…'.len_utf8(), "{}", packet.len());
+}
+
+#[test]
+fn an_unreadable_packet_with_personal_fields_it_cannot_redact_is_left_out() {
+    let harness = Harness::start(Options::default(), |listener| {
+        let mut peer = Peer::accept(&listener);
+        peer.serve_to_ready();
+        peer.send(r#"{"t":"xt","b":{"r":-1,"o":{"cmd":"initUserData","strEmail":"me@example.com""#);
+        peer.send("%xt%multiLoginWarning%-1%");
+    });
+    let events = harness.finish();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Unreadable { packet: None, .. })),
+        "{events:?}"
+    );
+    assert!(!format!("{events:?}").contains("me@example.com"));
 }
 
 #[test]

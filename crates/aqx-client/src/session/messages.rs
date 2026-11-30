@@ -215,7 +215,7 @@ impl Session {
 
     pub(super) fn on_json(&mut self, json: JsonMessage, origin: Origin) -> Result<(), String> {
         fn read<T: DeserializeOwned>(json: &JsonMessage) -> Result<T, String> {
-            T::deserialize(&json.data).map_err(|e| format!("{}: {e}", json.cmd))
+            serde_path_to_error::deserialize(&json.data).map_err(|e| format!("{}: {e}", json.cmd))
         }
         if let Some(Value::Object(procs)) = json.data.get("procs") {
             let named = procs.iter().filter_map(|(id, proc)| {
@@ -639,7 +639,10 @@ impl Session {
                 let list: QuestList = read(&json)?;
                 let ids = list.ids();
                 for error in quest::learn(&mut self.quests, list) {
-                    self.emit(Event::Unreadable { error });
+                    self.emit(Event::Unreadable {
+                        error,
+                        packet: None,
+                    });
                 }
                 self.answer(Answer::Quests(ids));
             }
