@@ -224,6 +224,11 @@ impl Session {
             Arc::make_mut(&mut self.procs).extend(named);
         }
         match json.cmd.as_str() {
+            "pa" | "pr" | "pp" | "pc" => {
+                if let Some(me) = &mut self.character {
+                    me.party.apply(read(&json)?, &me.name);
+                }
+            }
             "moveToArea" => {
                 let area: MoveToArea = read(&json)?;
                 let requested = self.requested_spot.take_if(|spot| area.is_for(&spot.map));

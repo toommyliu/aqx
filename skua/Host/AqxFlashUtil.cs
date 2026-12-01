@@ -70,8 +70,11 @@ public sealed class AqxFlashUtil(Protocol protocol, State state, AqxEvent events
         ("lnkSetValue", [int id, object value]) => SetLinkValue(id, value),
         ("lnkDestroy", [int id]) => DestroyLink(id),
         ("getGameObject" or "getGameObjectS", [string path]) => GameObject(path),
+        ("getGameObjectKey", ["world.actions.active", string key]) when int.TryParse(key, out int index) => ActiveSkill(index),
+        ("jumpCorrectRoom", [string cell, string pad, false, bool clientOnly]) => Fire(new JumpCall(cell, pad, clientOnly)),
+        ("walkTo", [int x, int y, 8]) => Fire(new WalkCall(x, y)),
         ("setGameObject", ["litePreference.data.favs", object value]) => SetFavorites(value),
-        ("setGameObject", ["world.questTree", IDictionary<string, object?> { Count: 0 }]) => ForgetQuests(),
+        ("setGameObject", ["world.questTree", IDictionary<string, object?> { Count: 0 }]) => Fire(new ForgetQuestsCall()),
         ("setGameObject" or "setGameObjectKey", _) => null,
         ("isFavoriteItem", [int id]) => Volatile.Read(ref favorites).GetValueOrDefault(state.Me?.CharId ?? 0)?.Contains(id) == true,
         ("rejectExcept", [string names]) => ((AqxDrop)IScriptInterface.Instance.Drops).RejectOffers(names.Split(',')),
@@ -112,6 +115,9 @@ public sealed class AqxFlashUtil(Protocol protocol, State state, AqxEvent events
     };
     object? GameObject(string path) => path switch
     {
+        "world.partyMembers" => state.Me?.Party.Members ?? [],
+        "world.partyOwner" => state.Me?.Party.Owner ?? "",
+        "world.myAvatar.dataLeaf" => state.Me is { } me ? new { intMP = me.Mp, sta = new Dictionary<string, double?> { ["$cmc"] = me.ManaRate } } : null,
         _ when path.StartsWith("uoPref.") => PreferenceBits.TryGetValue(path[7..], out var preference) ? Achievement("ia1", preference.Bit) == preference.On : null,
         _ when path.StartsWith("world.lock.") => state.Combat.ActionLocks?.GetValueOrDefault(path[11..]) is { } action ? new { TS = action.Used ?? 0, CD = action.Cooldown } : null,
         _ when path.StartsWith("world.invTree.") => InventoryTree(path[14..]),
@@ -139,6 +145,8 @@ public sealed class AqxFlashUtil(Protocol protocol, State state, AqxEvent events
         "world.myAvatar.objData.iBoostRep" => Boost("rep"),
         "world.myAvatar.objData.strClassName" => state.Me?.ClassName ?? "",
         "world.strMapName" => state.Room?.MapName ?? "",
+        "world.myAvatar.pMC.x" => state.Room?.X,
+        "world.myAvatar.pMC.y" => state.Room?.Y,
         "world.strMapFileName" => state.Room?.File ?? "",
         "world.questTree" => state.Quests.ScriptTree.ToDictionary(q => q.ID),
         "cDropsUI.invTree" => ((AqxDrop)IScriptInterface.Instance.Drops).VisibleOffers,
@@ -170,7 +178,6 @@ public sealed class AqxFlashUtil(Protocol protocol, State state, AqxEvent events
         var value = Newtonsoft.Json.Linq.JObject.FromObject(item);
         return ((AqxShop)IScriptInterface.Instance.Shops).MaximumBuys(value.ToObject<ShopItem>()!, value["turnin"] is { Type: not Newtonsoft.Json.Linq.JTokenType.Null });
     }
-    object? ForgetQuests() { Act(new ForgetQuestsCall()); return null; }
     object? SetFavorites(object value)
     {
         var parsed = JsonConvert.DeserializeObject<Dictionary<long, int[]>>(JsonConvert.SerializeObject(value))!;
@@ -251,6 +258,7 @@ public sealed class AqxFlashUtil(Protocol protocol, State state, AqxEvent events
     bool UseSkill(int index) => Slot(index) is { } slot && CanUseSkill(index, true) && (slot == "aa" ? AutoAttack() : Act(new UseSkillCall(slot, ((AqxCombat)IScriptInterface.Instance.Combat).SelectedTarget)));
     static bool AutoAttack() => IScriptInterface.Instance.Combat is AqxCombat combat && (combat.SelectedTarget is { Kind: "monster" } target ? combat.Attack((int)target.Id) : combat.Attack("*"));
     bool Act(Request request) { try { protocol.Call(request); return true; } catch (InvalidOperationException) { return false; } }
+    object? Fire(Request request) { Act(request); return null; }
     int QuestValue(int slot)
     {
         var strings = state.Me?.Quests.Strings;
