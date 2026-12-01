@@ -702,6 +702,13 @@ pub fn serve(config: &Path, wanted: &Wanted, print: Print) -> anyhow::Result<()>
             .map(|wanted| find_config_account(&accounts, wanted))
             .collect::<anyhow::Result<_>>()?,
     };
+    let wake_lock = if config::keep_awake(&config) {
+        inhibit_idle_sleep()
+            .inspect_err(|e| eprintln!("aqx: couldn't prevent idle sleep: {e:#}"))
+            .ok()
+    } else {
+        None
+    };
     refresh_skua_library(config::skua_update(&config));
     let armies = config::armies(&config).map_err(anyhow::Error::msg)?;
     let fleet = Arc::new(Fleet::new(
@@ -734,9 +741,37 @@ pub fn serve(config: &Path, wanted: &Wanted, print: Print) -> anyhow::Result<()>
     let ending = Arc::clone(&fleet);
     server.run_until_done(print, move || {
         keep_last_lines(&last, &ending);
-        drop((removed, held));
+        drop((removed, held, wake_lock));
     });
     Ok(())
+}
+
+fn inhibit_idle_sleep() -> anyhow::Result<std::process::ChildStdin> {
+    let (tool, args): (&str, &[&str]) = match std::env::consts::OS {
+        "macos" => ("caffeinate", &["-i"]),
+        "linux" => (
+            "systemd-inhibit",
+            &["--what=idle", "--who=aqx", "--why=Running an aqx session"],
+        ),
+        os => bail!("keep_awake is unsupported on {os}"),
+    };
+    let mut child = Command::new(tool)
+        .args(args)
+        .arg("cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .with_context(|| format!("couldn't start {tool}"))?;
+    let lock = child.stdin.take().expect("the child's stdin is piped");
+    thread::spawn(move || {
+        if let Ok(status) = child.wait()
+            && !status.success()
+        {
+            eprintln!("aqx: couldn't prevent idle sleep: {tool} exited with {status}");
+        }
+    });
+    Ok(lock)
 }
 
 fn refresh_skua_library(update: SkuaUpdate) {
