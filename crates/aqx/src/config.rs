@@ -47,6 +47,11 @@ pub struct Config {
     pub keep_alive: bool,
     #[serde(default)]
     #[schemars(
+        description = "Prevent idle system sleep while the session runs. Defaults to false."
+    )]
+    pub keep_awake: bool,
+    #[serde(default)]
+    #[schemars(
         description = "Settings for every account. An [[account]] can override each one except client_version."
     )]
     pub defaults: Settings,
@@ -398,6 +403,13 @@ pub fn keep_alive(path: &Path) -> bool {
         .ok()
         .and_then(|text| parse(&text).ok())
         .is_some_and(|config| config.keep_alive)
+}
+
+pub fn keep_awake(path: &Path) -> bool {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| parse(&text).ok())
+        .is_some_and(|config| config.keep_awake)
 }
 
 pub fn skua_update(path: &Path) -> SkuaUpdate {
