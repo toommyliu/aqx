@@ -18,6 +18,8 @@ export const appHotkeys = defineAppHotkeys({
   "account.record": { hotkey: null, meta: { name: "Start or stop recording packets", group: account } },
   "account.next": { hotkey: "J", meta: { name: "Next account", group: account } },
   "account.previous": { hotkey: "K", meta: { name: "Previous account", group: account } },
+  "account.previousTab": { hotkey: "H", meta: { name: "Previous account tab", group: account } },
+  "account.nextTab": { hotkey: "L", meta: { name: "Next account tab", group: account } },
   "account.overview": { hotkey: "V", meta: { name: "Switch between the overview and the last account", group: account } },
   "account.mark": { hotkey: "X", meta: { name: "Tick or untick the account", group: account } },
   "account.markAll": { hotkey: "Mod+A", meta: { name: "Select every account, or none", group: account } },

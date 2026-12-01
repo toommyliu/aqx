@@ -14,7 +14,7 @@ import {
   onMount,
 } from "solid-js";
 import { type AppHotkeyId } from "@tanstack/hotkeys";
-import { useAppHotkeys } from "@tanstack/solid-hotkeys";
+import { createHotkeys, useAppHotkeys } from "@tanstack/solid-hotkeys";
 import { ariaShortcut, formatShortcut } from "./hotkeys";
 import { createCountdown } from "./timing";
 import { farmProgress } from "./farming";
@@ -24,6 +24,7 @@ import {
   VIEWS,
   type View,
   act,
+  dialog,
   ended,
   farmGoal,
   finder,
@@ -578,23 +579,39 @@ function count(game: Game | null, id: View): number | undefined {
 
 function Tabs(props: { views: readonly { id: View; label: string }[]; game: Game | null; shown: View }) {
   let ref!: HTMLDivElement;
-  const move = (e: KeyboardEvent) => {
-    const at = props.views.findIndex((v) => v.id === props.shown);
-    const to =
-      e.key === "ArrowRight"
-        ? (at + 1) % props.views.length
-        : e.key === "ArrowLeft"
-          ? (at - 1 + props.views.length) % props.views.length
-          : e.key === "Home"
-            ? 0
-            : e.key === "End"
-              ? props.views.length - 1
-              : -1;
-    const next = props.views[to];
+  const keys = useAppHotkeys();
+  const [visible, setVisible] = createSignal(false);
+  const [tabFocused, setTabFocused] = createSignal(false);
+  const activate = (index: number) => {
+    const next = props.views[index];
     if (!next) return;
-    e.preventDefault();
     show(next.id);
     ref.querySelector<HTMLElement>(`#tab-${next.id}`)?.focus();
+  };
+  const step = (by: number) => {
+    const at = props.views.findIndex((v) => v.id === props.shown);
+    activate((at + by + props.views.length) % props.views.length);
+  };
+  createHotkeys(
+    () => [
+      { hotkey: keys()["account.previousTab"], callback: () => step(-1) },
+      { hotkey: keys()["account.nextTab"], callback: () => step(1) },
+    ],
+    () => ({
+      target: window,
+      enabled: visible() && props.views.length > 1 && dialog() === null,
+      ignoreInputs: !tabFocused(),
+      ignoreDefaultPrevented: true,
+    }),
+  );
+  const move = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "Home") activate(0);
+    else if (e.key === "End") activate(props.views.length - 1);
+    else return;
+    e.preventDefault();
   };
   const [left, setLeft] = createSignal(false);
   const [right, setRight] = createSignal(false);
@@ -604,11 +621,10 @@ function Tabs(props: { views: readonly { id: View; label: string }[]; game: Game
   };
   const reveal = () =>
     ref.querySelector(`#tab-${props.shown}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  let visible = false;
   const watch = new ResizeObserver(() => {
     const now = ref.clientWidth > 0;
-    if (now && !visible) reveal();
-    visible = now;
+    if (now && !visible()) reveal();
+    setVisible(now);
     edges();
   });
   onMount(() => watch.observe(ref));
@@ -622,6 +638,8 @@ function Tabs(props: { views: readonly { id: View; label: string }[]; game: Game
       aria-label="Views"
       ref={ref}
       onKeyDown={move}
+      onFocusIn={() => setTabFocused(true)}
+      onFocusOut={() => setTabFocused(false)}
       onScroll={edges}
     >
       <For each={props.views}>
