@@ -107,11 +107,12 @@ public static class Runner
     }
     sealed class Services(AqxBot bot) : IServiceProvider
     {
+        readonly IPluginManager plugins = new AqxPluginManager();
         readonly IGetScriptsService scripts = new AqxGetScriptsService();
         readonly IQuestDataLoaderService quests = new global::Skua.Core.Services.QuestDataLoaderService(bot.Quests, bot.Player, bot.Flash, bot.Wait);
         readonly IDialogService dialogs = new AqxDialogService(bot);
         readonly IFileDialogService files = new AqxFileDialogService();
         readonly IThemeService themes = new AqxThemeService();
-        public object? GetService(Type type) => type == typeof(IQuestDataLoaderService) ? quests : type == typeof(IGetScriptsService) ? scripts : type == typeof(IScriptInterface) ? bot : type == typeof(IScriptManager) ? bot.Manager : type == typeof(IDialogService) ? dialogs : type == typeof(IFileDialogService) ? files : type == typeof(IThemeService) ? themes : typeof(AqxBot).GetProperties().FirstOrDefault(p => p.PropertyType == type)?.GetValue(bot);
+        public object? GetService(Type type) => type == typeof(IPluginManager) ? plugins : type == typeof(IQuestDataLoaderService) ? quests : type == typeof(IGetScriptsService) ? scripts : type == typeof(IScriptInterface) ? bot : type == typeof(IScriptManager) ? bot.Manager : type == typeof(IDialogService) ? dialogs : type == typeof(IFileDialogService) ? files : type == typeof(IThemeService) ? themes : typeof(AqxBot).GetProperties().FirstOrDefault(p => p.PropertyType == type)?.GetValue(bot);
     }
 }

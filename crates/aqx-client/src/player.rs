@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::aura::Auras;
 use crate::combat::ITEM_SLOT;
+use crate::party::Party;
 use crate::quest::QuestProgress;
 use crate::rank::rank;
 use crate::room::{CombatState, Vitals};
@@ -45,8 +46,8 @@ pub struct Me {
     pub state: CombatState,
     pub away: bool,
     pub stats: Stats,
-    #[serde(skip)]
     pub(crate) mana_rate: Option<f64>,
+    pub(crate) party: Party,
     pub skills: Vec<Skill>,
     pub item_slot: Option<ItemId>,
     pub quests: QuestProgress,

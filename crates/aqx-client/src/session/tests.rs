@@ -757,6 +757,7 @@ fn tracks_the_players_vitals_haste_and_skills() {
                 ..Stats::default()
             },
             mana_rate: Some(0.8),
+            party: Default::default(),
             quests: session.snapshot().me.as_ref().unwrap().quests.clone(),
             auras: Auras::default(),
             skills: vec![

@@ -22,6 +22,8 @@ public class Hello
         bot.ShowMessageBox("Continue?", "Question", true);
         Ioc.Default.GetRequiredService<IThemeService>().ApplyBaseTheme(false);
         bot.Log($"picked {Ioc.Default.GetRequiredService<IFileDialogService>().OpenFile() ?? "nothing"}");
+        var plugins = Ioc.Default.GetRequiredService<IPluginManager>();
+        bot.Log($"plugins {plugins.Containers.Count}, missing {plugins.GetContainer("Example") is null}");
         int runs = 0;
         bot.Handlers.RegisterHandler(5, _ => ++runs < 3, "count");
         for (int i = 0; i < 100 && runs < 3; i++)
@@ -42,6 +44,9 @@ public class ReadStats
         bot.Map.Jump("r2", "Left");
         for (int i = 0; i < 50 && (bot.Player.Stats?.CriticalMultiplier ?? 0) == 0; i++)
             bot.Sleep(20);
+        var leaf = bot.Flash.GetGameObject<JObject>("world.myAvatar.dataLeaf");
+        var action = bot.Flash.GetGameObject<JObject>("world.actions.active[3]");
+        bot.Log($"mana {leaf?["intMP"]}, rate {leaf?["sta"]?["$cmc"]}, skill cost {action?["mp"]}");
         var s = bot.Player.Stats!;
         bot.Log($"{s.Strength} {s.AttackPower} {s.SpellPower} {s.CriticalChance} {s.CriticalMultiplier} {s.Haste}");
         bot.Log($"coins {bot.Flash.GetGameObject<int>("world.myAvatar.objData.intCoins")}");
@@ -101,6 +106,7 @@ fn the_skua_host_runs_a_script_against_the_session() {
             "tries 5, default delay 800, exit False",
             "Question: Continue? (dismissed, as if the window were closed)",
             "picked nothing",
+            "plugins 0, missing True",
             "handler ran 3 times"
         ]
     );
@@ -195,11 +201,12 @@ fn a_script_reads_the_players_id_cell_and_combat_stats() {
     let map = FARM.replace(r#""strUsername":"player1""#, r#""strUsername":"Player1""#);
     let (outcome, logs, _)=Fake::start_with(&map, json!([]), json!([]), |message,wire| if message.contains("%moveToCell%") {
         wire.object(r#"{"cmd":"balance","intGold":10,"intCoins":50}"#);
-        wire.object(r#"{"cmd":"stu","sta":{"$STR":7,"$ap":14,"$sp":37,"$tcr":0.08,"$scm":1.66,"$tha":0.03}}"#);
+        wire.object(r#"{"cmd":"stu","sta":{"$STR":7,"$ap":14,"$sp":37,"$tcr":0.08,"$scm":1.66,"$tha":0.03,"$cmc":0.75}}"#);
     }).run(STATS);
     assert_eq!(outcome, Outcome::Finished, "{logs:?}");
     for expected in [
         "7 14 37 0.08 1.66 0.03",
+        "mana 100, rate 0.75, skill cost 20",
         "coins 50",
         "user \"player1\"",
         "id 1001, in r2: player1 1001",
@@ -213,6 +220,52 @@ fn a_script_reads_the_players_id_cell_and_combat_stats() {
         "{logs:?}"
     );
 }
+
+#[test]
+#[ignore = "run with npm run skua:test"]
+fn a_script_sees_party_members_and_leader_changes() {
+    let script = r#"
+public class Party {
+    public void ScriptMain(IScriptInterface bot) {
+        foreach (var cell in new[] { "r1", "r2", "r1", "r2", "r1", "r2", "r1" }) {
+            bot.Map.Jump(cell, "Left", false);
+            var leader = bot.Flash.GetGameObject<string>("world.partyOwner");
+            var members = bot.Flash.GetGameObject<string[]>("world.partyMembers");
+            bot.Log($"{leader}/{string.Join(",", members!)}");
+        }
+    }
+}"#;
+    let mut changes = [
+        r#"{"cmd":"pa","owner":"Player2","ul":["Player2","Player1"]}"#,
+        r#"{"cmd":"pa","owner":"Player3","ul":["Player3"]}"#,
+        r#"{"cmd":"pr","owner":"Player3","unm":"Player2"}"#,
+        r#"{"cmd":"pp","owner":"Player1"}"#,
+        r#"{"cmd":"pr","owner":"Player1","unm":"PLAYER1"}"#,
+        r#"{"cmd":"pa","owner":"Player1","ul":["Player4"]}"#,
+        r#"{"cmd":"pc"}"#,
+    ]
+    .into_iter();
+    let (outcome, logs, _) = Fake::start(move |message, wire| {
+        if message.contains("%moveToCell%") {
+            wire.object(changes.next().unwrap());
+        }
+    })
+    .run(script);
+    assert_eq!(outcome, Outcome::Finished, "{logs:?}");
+    assert_eq!(
+        logs,
+        [
+            "Player2/player2",
+            "Player2/player2,player3",
+            "Player3/player3",
+            "Player1/player3",
+            "/",
+            "Player1/player4",
+            "/"
+        ]
+    );
+}
+
 #[test]
 #[ignore = "run with npm run skua:test"]
 fn a_script_reads_the_account_from_the_flash_object_paths() {
@@ -328,15 +381,22 @@ public class Events {
             bot.Log($"handler in {bot.Player.Cell}");
             finished = true;
         };
-        bot.Map.Jump("r2", "Left");
+        bot.Flash.Call("jumpCorrectRoom", "r2", "Left", false, false);
         for (int i = 0; i < 100 && !Volatile.Read(ref finished); i++) bot.Sleep(20);
         if (!finished) throw new Exception("the cell handler did not finish");
+        bot.Flash.Call("walkTo", 100, 200, 8);
+        bot.Log($"position {bot.Flash.GetGameObject<int?>("world.myAvatar.pMC.x")},{bot.Flash.GetGameObject<int?>("world.myAvatar.pMC.y")}");
     }
 }
 "#;
     let (outcome, logs, sent) = Fake::start(|_, _| {}).run(source);
     assert_eq!(outcome, Outcome::Finished, "{logs:?}");
     assert!(logs.contains(&"handler in r3".into()), "{logs:?}");
+    assert!(logs.contains(&"position 100,200".into()), "{logs:?}");
+    assert!(
+        sent.iter().any(|m| m.contains("%mv%5%100%200%8%")),
+        "{sent:?}"
+    );
     assert!(
         sent.iter().any(|m| m.contains("%moveToCell%5%r3%Left%")),
         "{sent:?}"
@@ -352,7 +412,7 @@ public class UnknownFlash {
     public void ScriptMain(IScriptInterface bot) {
         bot.Log($"function {bot.Flash.CallGameFunction("world.myAvatar.loadMovieAtES", "Weapon", "item.swf", "Item") is null}");
         bot.Log($"path {bot.Flash.GetGameObject("world.ldr_map.contentLoaderInfo.url") is null}");
-        bot.Log($"call {bot.Flash.Call("walkTo", 100, 200, 8) is null}");
+        bot.Log($"call {bot.Flash.Call("unknownFunction") is null}");
     }
 }
 "#;

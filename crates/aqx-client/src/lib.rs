@@ -9,6 +9,7 @@ mod faction;
 mod gear;
 mod inventory;
 mod map;
+mod party;
 mod player;
 mod quest;
 mod rank;
