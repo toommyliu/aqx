@@ -312,6 +312,7 @@ pub struct Board {
     queued_logins: usize,
     last_progress: Instant,
     stalled: bool,
+    stall_recoveries: u32,
     switched: Option<String>,
 }
 
@@ -342,6 +343,7 @@ impl Default for Board {
             queued_logins: 0,
             last_progress: Instant::now(),
             stalled: false,
+            stall_recoveries: 0,
             switched: None,
         }
     }
@@ -366,6 +368,11 @@ impl Board {
     fn progressed(&mut self, now: Instant) {
         self.last_progress = now;
         self.stalled = false;
+    }
+
+    fn earned(&mut self, now: Instant) {
+        self.progressed(now);
+        self.stall_recoveries = 0;
     }
 
     fn idle(&self) -> bool {
@@ -442,7 +449,7 @@ impl Board {
         match event {
             Event::Killed { .. } => {
                 self.stats.kills += 1;
-                self.progressed(now);
+                self.earned(now);
             }
             Event::Died => self.stats.deaths += 1,
             Event::DropOffered { id, .. } => {
@@ -451,11 +458,10 @@ impl Board {
             }
             Event::ItemChanged { id, .. } | Event::ItemReceived { id, .. } => {
                 self.touched.insert(*id, now);
-                self.progressed(now);
+                self.earned(now);
             }
-            Event::QuestCompleted { .. } | Event::Joined { .. } | Event::Hit { .. } => {
-                self.progressed(now)
-            }
+            Event::QuestCompleted { .. } | Event::Hit { .. } => self.earned(now),
+            Event::Joined { .. } => self.progressed(now),
             Event::Ready { gold, .. } => {
                 self.stats.gold_from.get_or_insert(*gold);
             }
@@ -1450,7 +1456,7 @@ impl Fleet {
 
     pub fn supervise(&self, now: Instant) {
         for account in self.accounts() {
-            let stalled = {
+            let recover = {
                 let mut board = account.board();
                 if self.armies.waiting(&account.name) {
                     board.progressed(now);
@@ -1461,29 +1467,42 @@ impl Fleet {
                     && board
                         .session()
                         .is_some_and(|s| matches!(s.snapshot().phase, Phase::Ready));
-                if due {
-                    board.stalled = true;
-                    let quiet = account.stall_after.as_secs();
+                if !due {
+                    continue;
+                }
+                board.stalled = true;
+                let quiet = account.stall_after.as_secs();
+                board.log.push(
+                    Channel::Aqx,
+                    format!("warning: stalled, no progress for {quiet} s"),
+                );
+                if account.on_stall == OnStall::Warn {
+                    continue;
+                }
+                if board.stall_recoveries >= STALL_RECOVERIES {
                     board.log.push(
                         Channel::Aqx,
-                        format!("warning: stalled, no progress for {quiet} s"),
+                        format!(
+                            "warning: {STALL_RECOVERIES} recoveries in a row made no progress, leaving the script as it is"
+                        ),
                     );
+                    continue;
                 }
-                due
+                board.stall_recoveries += 1;
+                account.on_stall
             };
-            if stalled {
-                match account.on_stall {
-                    OnStall::Warn => {}
-                    OnStall::Restart => {
-                        let _ = account.restart();
-                    }
-                    OnStall::Relogin => account.relogin(),
+            match recover {
+                OnStall::Warn => {}
+                OnStall::Restart => {
+                    let _ = account.restart();
                 }
+                OnStall::Relogin => account.relogin(),
             }
         }
     }
 }
 
+const STALL_RECOVERIES: u32 = 3;
 const RESTART_FIRST: Duration = Duration::from_secs(10);
 const RESTART_MAX: Duration = Duration::from_secs(300);
 
@@ -2130,6 +2149,60 @@ mod tests {
         assert!(
             !account.board().stalled() && inbox.try_recv().is_err(),
             "time spent reconnecting isn't a stall"
+        );
+        harness.session.logout();
+    }
+
+    #[test]
+    fn stall_recovery_stops_after_three_in_a_row_until_the_script_progresses() {
+        let harness = Harness::start(Options::default(), |listener| {
+            let mut peer = Peer::accept(&listener);
+            peer.serve_to_ready();
+            peer.expect_logout();
+        });
+        harness.session.ready().wait().unwrap();
+        let (account, inbox) = Account::queueing("player1", Some(farm()));
+        let account = Arc::new(Account {
+            on_stall: OnStall::Restart,
+            ..account
+        });
+        let fleet = Fleet::of(vec![Arc::clone(&account)]);
+        account.board().link = Link::Session {
+            session: harness.session.clone(),
+            server: "Test".into(),
+            since: Instant::now(),
+        };
+        let restarts_after = |progress: Event| {
+            {
+                let mut board = account.board();
+                board.run = Run::Running {
+                    script: PathBuf::from("/srv/farm.ts"),
+                    cancel: Cancel::default(),
+                };
+                board.last = Some(farm());
+                board.record(&progress);
+            }
+            fleet.supervise(Instant::now() + account.stall_after);
+            matches!(inbox.try_recv(), Ok(Command::Run { .. }))
+        };
+        let joined = || Event::Joined {
+            map: "battleon".into(),
+            cell: "Enter".into(),
+            pad: "Spawn".into(),
+            players: 1,
+        };
+        assert!(restarts_after(joined()));
+        assert!(restarts_after(joined()));
+        assert!(restarts_after(joined()));
+        assert!(
+            !restarts_after(joined()),
+            "a fourth stall in a row only warns"
+        );
+        assert!(
+            restarts_after(Event::Hit {
+                monster: aqx_client::MonMapId(1)
+            }),
+            "damage to a monster counts as progress"
         );
         harness.session.logout();
     }

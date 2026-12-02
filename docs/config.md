@@ -52,7 +52,7 @@ aqx looks for `./aqx.toml`, then `~/aqx/aqx.toml`. Set `AQX_HOME` to replace `~/
 | `restart_on_error` | Run the script again when it throws, after 10 seconds, doubling up to 5 minutes. A run that lasts 5 minutes starts the wait over. Defaults to `false`. |
 | `resume` | After `aqx down`, `ctrl+c` or a crash, the next session brings back the script and queue the account had. See [Resume](#resume). Defaults to `false`. |
 | `stall_after` | How long a running script can go without progress before the account counts as stalled, like `"90s"`, `"5m"` or `"1h"`. Progress is a kill, damage the account deals to a monster, an item change, a quest turn-in or a map join. Defaults to `"5m"`. |
-| `on_stall` | What a stall does: `warn` logs a warning, `restart` restarts the script, and `relogin` logs out, back in, and starts the script again. Defaults to `warn`. |
+| `on_stall` | What a stall does: `warn` logs a warning, `restart` restarts the script, and `relogin` logs out, back in, and starts the script again. After 3 restarts or relogins in a row with no kill, damage, item change or quest turn-in in between, aqx only warns until the script progresses again. Defaults to `warn`. |
 | `gear` | Named sets of gear to equip in one step. See [Gear sets](#gear-sets). |
 
 ## Schedules
