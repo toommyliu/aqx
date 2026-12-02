@@ -5,8 +5,10 @@ use std::time::{Duration, Instant};
 use aqx_protocol::packet::Aim;
 use aqx_protocol::{EntityId, MonMapId, flex};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::REPLY_TIMEOUT;
+use crate::aura::{self, Target};
 use crate::player::{Me, Skill, SkillTarget};
 use crate::room::{CombatState, Room};
 
@@ -133,6 +135,31 @@ pub(crate) struct ActionResult {
     caster: String,
     #[serde(rename = "iRes", default, deserialize_with = "flex::int")]
     result: i64,
+    #[serde(rename = "a", default)]
+    targets: Vec<ActionTarget>,
+}
+
+#[derive(Deserialize)]
+struct ActionTarget {
+    #[serde(rename = "tInf", default)]
+    target: String,
+    #[serde(default)]
+    hp: Value,
+}
+
+impl ActionResult {
+    pub(crate) fn monster_hit(&self, eid: EntityId) -> Option<MonMapId> {
+        if self.result != 1 || self.caster != format!("p:{eid}") {
+            return None;
+        }
+        self.targets
+            .iter()
+            .filter(|t| t.hp.as_f64().is_some_and(|hp| hp > 0.0))
+            .find_map(|t| match aura::target(&t.target) {
+                Some(Target::Monster(id)) => Some(id),
+                _ => None,
+            })
+    }
 }
 
 fn unmatched() -> i64 {
@@ -538,6 +565,7 @@ mod tests {
             act: act.into(),
             caster: "p:7".into(),
             result: 1,
+            targets: Vec::new(),
         }
     }
 

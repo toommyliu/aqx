@@ -160,6 +160,7 @@ pub fn payload<'js>(
         | Event::Phase(_)
         | Event::Ready { .. }
         | Event::Unreadable { .. }
+        | Event::Hit { .. }
         | Event::Packet { .. } => {
             return Ok(None);
         }

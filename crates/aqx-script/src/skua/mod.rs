@@ -709,6 +709,7 @@ impl SkuaScript {
                                 },
                             )?;
                         }
+                        Update::Event(aqx_client::Event::Hit { .. }) => {}
                         Update::Event(event) => send(
                             &mut stdin,
                             &Message::Event {

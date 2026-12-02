@@ -89,7 +89,8 @@ pub fn describe(event: &Event) -> Option<String> {
         | Event::ItemSold { .. }
         | Event::AuraAdded { .. }
         | Event::AuraRemoved { .. }
-        | Event::AwayChanged { .. } => {
+        | Event::AwayChanged { .. }
+        | Event::Hit { .. } => {
             return None;
         }
         Event::Unreadable {
