@@ -28,7 +28,7 @@ const RESTART_ON_ERROR: &str = "Run the script again when it throws, after 10 se
 const RESUME: &str = "After aqx down, ctrl+c or a crash, the next session brings back the script and queue the account had, in place of auto_start and script. Defaults to false.";
 const ROOM: &str = "Room number to join; scripts read it as settings.room.";
 const STALL_AFTER: &str = "How long a running script can go without progress before the account counts as stalled, like \"90s\", \"5m\" or \"1h\". Defaults to 5m.";
-const ON_STALL: &str = "What happens when the account stalls. Defaults to warn.";
+const ON_STALL: &str = "What happens when the account stalls. After 3 restarts or relogins in a row without progress, aqx only warns until the script progresses again. Defaults to warn.";
 const KEEP_ALIVE: &str =
     "Keep the session running while every account is offline, until aqx down. Defaults to false.";
 const ARGS: &str = "Arguments for the script. Values are strings, numbers or booleans.";
