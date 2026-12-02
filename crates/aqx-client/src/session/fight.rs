@@ -9,6 +9,7 @@ use super::{
     Prepared, Reply, Session,
 };
 use crate::combat::{self, AUTO_ATTACK, ActionResult, ITEM_SLOT, Outcome, Readiness};
+use crate::event::Event;
 use crate::player::{Skill, SkillTarget};
 use crate::room::{CombatState, Monster, SPAWN};
 
@@ -602,8 +603,12 @@ impl Session {
     }
 
     pub(super) fn settle(&mut self, result: &ActionResult) {
-        if let (Some(eid), Some(me)) = (self.me, &self.character) {
-            self.combat.settle(result, eid, me, Instant::now());
+        let (Some(eid), Some(me)) = (self.me, &self.character) else {
+            return;
+        };
+        self.combat.settle(result, eid, me, Instant::now());
+        if let Some(monster) = result.monster_hit(eid) {
+            self.emit(Event::Hit { monster });
         }
     }
 }

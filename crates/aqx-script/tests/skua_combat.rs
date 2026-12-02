@@ -177,7 +177,7 @@ fn skua_kills_a_monster_and_hunts_it_for_a_temp_item() {
         if message.contains("%gar%") && message.contains(">m:2") {
             sap += 1;
             let act = message.split('%').nth(5).unwrap();
-            wire.object(&format!(r#"{{"cmd":"ct","sarsa":[{{"actID":{act},"cInf":"p:1001","iRes":1,"a":[]}}],"m":{{"2":{{"intHP":0,"intState":0}}}}}}"#));
+            wire.object(&format!(r#"{{"cmd":"ct","sarsa":[{{"actID":{act},"cInf":"p:1001","iRes":1,"a":[{{"tInf":"m:2","hp":900,"type":"hit"}}]}}],"m":{{"2":{{"intHP":0,"intState":0}}}}}}"#));
             wire.object(r#"{"cmd":"addGoldExp","intGold":10,"intExp":5,"typ":"m","id":2}"#);
             wire.object(&format!(r#"{{"cmd":"addItems","items":{{"88":{{"ItemID":88,"sName":"Treeant Sap","iQty":1,"iQtyNow":{sap},"iStk":10,"bTemp":1}}}}}}"#));
             std::thread::sleep(std::time::Duration::from_millis(50));

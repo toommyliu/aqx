@@ -65,6 +65,9 @@ pub enum Event {
         gold: u64,
         exp: u64,
     },
+    Hit {
+        monster: MonMapId,
+    },
     Died,
     Respawned,
     LeveledUp {

@@ -453,7 +453,9 @@ impl Board {
                 self.touched.insert(*id, now);
                 self.progressed(now);
             }
-            Event::QuestCompleted { .. } | Event::Joined { .. } => self.progressed(now),
+            Event::QuestCompleted { .. } | Event::Joined { .. } | Event::Hit { .. } => {
+                self.progressed(now)
+            }
             Event::Ready { gold, .. } => {
                 self.stats.gold_from.get_or_insert(*gold);
             }

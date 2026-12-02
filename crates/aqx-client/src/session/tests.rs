@@ -5778,3 +5778,52 @@ fn a_reconnect_waits_at_least_its_delay_and_the_lockout_and_at_most_five_minutes
     assert!(plan.wait(0, Duration::from_secs(70)) == Duration::from_secs(70));
     assert!(plan.allows(1_000_000));
 }
+
+#[test]
+fn reports_only_its_own_damage_to_monsters_as_hits() {
+    let harness = Harness::start(Options::default(), |listener| {
+        let mut peer = Peer::accept(&listener);
+        peer.serve_to_ready();
+        let result = |caster: &str, res: u8, target: &str, hp: Value| {
+            json_message(json!({
+                "cmd": "ct",
+                "sarsa": [{"actID": 0, "cInf": caster, "iRes": res,
+                    "a": [{"tInf": target, "hp": hp, "type": "hit"}]}],
+            }))
+        };
+        peer.send(&result("p:7", 1, "m:1", json!(120)));
+        peer.send(&result("p:8", 1, "m:2", json!(120)));
+        peer.send(&result("p:7", 1, "p:7", json!(-300)));
+        peer.send(&result("p:7", 1, "m:3", json!(0)));
+        peer.send(&json_message(json!({
+            "cmd": "ct",
+            "sarsa": [{"actID": 0, "cInf": "p:7", "iRes": 1,
+                "a": [{"tInf": "m:6", "hp": null}, {"tInf": "m:7", "hp": 30}]}],
+        })));
+        peer.send(&result("p:7", 0, "m:4", json!(120)));
+        peer.send(&json_message(json!({
+            "cmd": "sars", "actID": 0, "cInf": "p:7", "iRes": 1,
+            "a": [{"tInf": "m:5", "hp": 42.5, "type": "crit"}],
+        })));
+        peer.send("%xt%multiLoginWarning%-1%");
+    });
+    let hits: Vec<Event> = harness
+        .finish()
+        .into_iter()
+        .filter(|e| matches!(e, Event::Hit { .. }))
+        .collect();
+    assert_eq!(
+        hits,
+        [
+            Event::Hit {
+                monster: MonMapId(1)
+            },
+            Event::Hit {
+                monster: MonMapId(7)
+            },
+            Event::Hit {
+                monster: MonMapId(5)
+            },
+        ]
+    );
+}
