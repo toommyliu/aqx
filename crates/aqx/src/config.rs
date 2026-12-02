@@ -27,13 +27,13 @@ const RELOGIN_EVERY: &str = "Log out and back in each time the account has been 
 const RESTART_ON_ERROR: &str = "Run the script again when it throws, after 10 seconds, doubling up to 5 minutes. Defaults to false.";
 const RESUME: &str = "After aqx down, ctrl+c or a crash, the next session brings back the script and queue the account had, in place of auto_start and script. Defaults to false.";
 const ROOM: &str = "Room number to join; scripts read it as settings.room.";
-const STALL_AFTER: &str = "How long a running script can go without progress before the account counts as stalled, like \"90s\", \"5m\" or \"1h\". Defaults to 5m.";
-const ON_STALL: &str = "What happens when the account stalls. After 3 restarts or relogins in a row without progress, aqx only warns until the script progresses again. Defaults to warn.";
+const STALL_AFTER: &str = "How long a running script can go without progress before the account counts as stalled, like \"90s\", \"5m\" or \"1h\". Defaults to 15m.";
+const ON_STALL: &str = "What happens when the account stalls. After 3 restarts or relogins in a row without progress, aqx only warns until the script progresses again. Defaults to relogin.";
 const KEEP_ALIVE: &str =
     "Keep the session running while every account is offline, until aqx down. Defaults to false.";
 const ARGS: &str = "Arguments for the script. Values are strings, numbers or booleans.";
 const GEAR: &str = "Gear sets by name. An account's set replaces the pieces it names in the [defaults] set of the same name and keeps the rest.";
-const STALL_AFTER_DEFAULT: Duration = Duration::from_secs(300);
+const STALL_AFTER_DEFAULT: Duration = Duration::from_secs(900);
 pub const RELOGIN_DELAY_DEFAULT: Duration = Duration::from_secs(5);
 pub const RELOGIN_DELAY_MIN: Duration = Duration::from_secs(4);
 const RELOGIN_EVERY_MIN: Duration = Duration::from_secs(300);
@@ -187,11 +187,11 @@ impl GearConfig {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum OnStall {
-    #[default]
     #[schemars(description = "Log a warning and keep going.")]
     Warn,
     #[schemars(description = "Restart the script.")]
     Restart,
+    #[default]
     #[schemars(description = "Log out, log back in and start the script again.")]
     Relogin,
 }
@@ -745,7 +745,7 @@ impl Account {
             auto_run: true,
             room: None,
             stall_after: STALL_AFTER_DEFAULT,
-            on_stall: OnStall::Warn,
+            on_stall: OnStall::Relogin,
             relogin: None,
             relogin_every: None,
             restart_on_error: false,
