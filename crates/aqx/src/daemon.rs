@@ -178,7 +178,7 @@ fn fnv(bytes: &[u8]) -> u64 {
     })
 }
 
-pub const PROTOCOL: u32 = 20;
+pub const PROTOCOL: u32 = 21;
 const BUILD: &str = env!("AQX_BUILD");
 
 pub struct Session {
@@ -1453,7 +1453,7 @@ mod tests {
              Frame.accounts.game.bank.id Frame.accounts.game.bank.max Frame.accounts.game.bank.name \
              Frame.accounts.game.bank.qty Frame.accounts.game.bank.rank \
              Frame.accounts.game.bank_slots Frame.accounts.game.bank_used Frame.accounts.game.cell \
-             Frame.accounts.game.class Frame.accounts.game.class_rank Frame.accounts.game.dead \
+             Frame.accounts.game.class Frame.accounts.game.class_rank Frame.accounts.game.coins Frame.accounts.game.dead \
              Frame.accounts.game.drops Frame.accounts.game.drops.category Frame.accounts.game.drops.equipped \
              Frame.accounts.game.drops.id Frame.accounts.game.drops.max \
              Frame.accounts.game.drops.name Frame.accounts.game.drops.qty \
@@ -1503,7 +1503,7 @@ mod tests {
              Resumable.script.path";
         assert_eq!(
             (PROTOCOL, shape.as_str()),
-            (20, pinned),
+            (21, pinned),
             "the session messages changed: bump PROTOCOL, then update this shape"
         );
     }

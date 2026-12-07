@@ -235,6 +235,7 @@ function Vitals(props: { game: Game; account: Account }) {
             {(gained) => ` (${gained() >= 0 ? "+" : ""}${number.format(gained())})`}
           </Show>
         </span>
+        <span>{number.format(g().coins)} ACs</span>
         <span>{amount(props.account.stats.kills, "kill")}</span>
         <span>{amount(props.account.stats.deaths, "death")}</span>
         <span>{amount(props.account.stats.drops, "drop")}</span>
