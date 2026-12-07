@@ -64,6 +64,7 @@ import {
   stateLabel,
 } from "./wire";
 
+const GIFT = /^(?:repeated \d+ more times?: )?You received [\d,]+ AdventureCoins from other players\b/;
 const [details, setDetails] = createSignal(false);
 const [copied, setCopied] = createSignal<number | null>(null);
 let uncopy: ReturnType<typeof setTimeout> | undefined;
@@ -805,6 +806,7 @@ function Log(props: { account: Account; packets?: boolean }) {
                     {(line) => (
                       <div
                         class={`ln ch-${line().channel}`}
+                        classList={{ gift: line().channel === "server" && GIFT.test(line().text) }}
                         data-index={v.index}
                         ref={(el) => queueMicrotask(() => virtual.measureElement(el))}
                         style={{ transform: `translateY(${v.start}px)` }}
