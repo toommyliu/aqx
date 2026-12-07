@@ -45,6 +45,7 @@ export type Game = {
   exp: number;
   exp_to_level: number;
   gold: number;
+  coins: number;
   skills: { name: string; ready: number; left_ms: number }[];
   auras: Aura[];
   target: { id: number; name: string; hp: number; max_hp: number; auras: Aura[] } | null;

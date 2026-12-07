@@ -96,6 +96,7 @@ pub struct Game {
     pub exp: u64,
     pub exp_to_level: u64,
     pub gold: u64,
+    pub coins: u64,
     pub skills: Vec<SkillState>,
     pub auras: Vec<Aura>,
     pub target: Option<Target>,
@@ -399,6 +400,7 @@ fn summary(world: &World, me: &Me, now: Instant) -> Game {
         exp: me.exp,
         exp_to_level: me.exp_to_level,
         gold: me.gold,
+        coins: me.coins,
         skills: me
             .skills
             .iter()
@@ -875,6 +877,7 @@ mod tests {
             (game.hp, game.max_hp, game.level, game.bag_slots),
             (1000, 1000, 50, 2)
         );
+        assert_eq!(game.coins, 30);
         let names = |stacks: &[Stack]| stacks.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
         assert_eq!(
             names(&game.drops),
