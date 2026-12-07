@@ -1031,6 +1031,14 @@ table.list td .equip {
   color: var(--warn);
 }
 
+.ln.gift {
+  background: color-mix(in srgb, var(--run) 10%, transparent);
+}
+
+.ln.gift .x {
+  color: var(--text);
+}
+
 .empty {
   padding: 12px;
 }
